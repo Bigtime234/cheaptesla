@@ -1,0 +1,1 @@
+ALTER TYPE "public"."sport_category" ADD VALUE 'baseball';
