@@ -91,6 +91,24 @@ export default function Products({ variants, search, session }: ProductTypes) {
       )
     }
 
+    // Footwear: one card per boot, not one per size — the customer picks
+    // their exact size on the product page instead. Apparel/equipment keep
+    // showing one card per variant (colors are meant to browse that way).
+    // Prefer an available size to represent the card, not just whichever
+    // row happens to come first.
+    const chosenFootwearVariant = new Map<number, VariantsWithProduct>()
+    result.forEach((variant) => {
+      if (variant.product.itemType !== "footwear") return
+      const current = chosenFootwearVariant.get(variant.productID)
+      if (!current || (!current.available && variant.available)) {
+        chosenFootwearVariant.set(variant.productID, variant)
+      }
+    })
+    result = result.filter((variant) => {
+      if (variant.product.itemType !== "footwear") return true
+      return chosenFootwearVariant.get(variant.productID)?.id === variant.id
+    })
+
     return result
   }, [paramCategory, paramSearch, variants])
 
@@ -144,7 +162,7 @@ export default function Products({ variants, search, session }: ProductTypes) {
                 <div className="relative aspect-[3/4] overflow-hidden bg-gray-100">
                   <Image
                     className="object-cover group-hover:scale-105 transition-all duration-700 ease-out"
-                    src={variant.variantImages[0]?.url}
+                    src={variant.variantImages[0]?.url || "/placeholder-product.png"}
                     fill
                     alt={variant.product.title}
                     loading="lazy"
@@ -169,7 +187,7 @@ export default function Products({ variants, search, session }: ProductTypes) {
                   </div>
 
                   {/* Hover overlay */}
-                  {variant.product.itemType === "apparel" ? (
+                  {variant.product.itemType !== "equipment" ? (
                     <div className="absolute inset-x-0 bottom-0 bg-black py-3 text-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 z-10">
                       <span className="text-white font-bold uppercase"
                         style={{ fontSize: "0.6rem", letterSpacing: "0.35em" }}>

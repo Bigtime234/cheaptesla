@@ -29,7 +29,7 @@ export const SportEnum = pgEnum("sport_category", [
   "baseball",
 ])
 
-export const ItemTypeEnum = pgEnum("item_type", ["apparel", "equipment"])
+export const ItemTypeEnum = pgEnum("item_type", ["apparel", "equipment", "footwear"])
 
 export const users = pgTable("user", {
   id: text("id")
@@ -125,6 +125,8 @@ export const products = pgTable("products", {
 export const productVariants = pgTable("productVariants", {
   id: serial("id").primaryKey(),
   color: text("color").notNull(),
+  size: text("size"),
+  available: boolean("available").default(true).notNull(),
   productType: text("productType").notNull(),
   updated: timestamp("updated").defaultNow(),
   productID: serial("productID")
@@ -165,10 +167,6 @@ export const reviews = pgTable(
     comment: text("comment"),
     created: timestamp("created").defaultNow(),
   },
-  (table) => ({
-    productIdx: index("productIdx").on(table.productID),
-    userIdx: index("userIdx").on(table.userID),
-  })
 )
 
 export const orders = pgTable("orders", {

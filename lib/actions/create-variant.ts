@@ -26,6 +26,8 @@ export const createVariant = action
   .schema(VariantSchema)
   .action(async ({ parsedInput: {
     color,
+    size,
+    available,
     editMode,
     id,
     productID,
@@ -37,7 +39,7 @@ export const createVariant = action
       if (editMode && id) {
         const editVariant = await db
           .update(productVariants)
-          .set({ color, productType, updated: new Date() })
+          .set({ color, size, available, productType, updated: new Date() })
           .where(eq(productVariants.id, id))
           .returning()
         
@@ -88,6 +90,8 @@ export const createVariant = action
           .insert(productVariants)
           .values({
             color,
+            size,
+            available,
             productType,
             productID,
           })

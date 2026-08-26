@@ -52,7 +52,7 @@ export default function ProductForm() {
 
   const router = useRouter()
   const searchParams = useSearchParams()
-  const editMode = searchParams.get("id")
+  const editMode = searchParams?.get("id")
 
   const checkProduct = async (id: number) => {
     if (editMode) {
@@ -232,13 +232,18 @@ export default function ProductForm() {
                     <SelectContent>
                       {ItemTypes.map((type) => (
                         <SelectItem key={type} value={type}>
-                          {type === "apparel" ? "Apparel (Jersey, Shorts, Hoodie)" : "Equipment (Ball, Gloves, etc.)"}
+                          {type === "apparel"
+                            ? "Apparel (Jersey, Shorts, Hoodie)"
+                            : type === "footwear"
+                            ? "Footwear (Boots, Sneakers)"
+                            : "Equipment (Ball, Gloves, etc.)"}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Apparel shows size + name/number personalization on the product page. Equipment does not.
+                    Apparel shows size + name/number personalization on the product page.
+                    Footwear shows a shoe-size picker instead. Equipment shows neither.
                   </p>
                   <FormMessage />
                 </FormItem>

@@ -11,7 +11,7 @@ export const SportCategories = [
   "baseball",
 ] as const
 
-export const ItemTypes = ["apparel", "equipment"] as const
+export const ItemTypes = ["apparel", "equipment", "footwear"] as const
 
 export const ProductSchema = z.object({
   id: z.number().optional(),

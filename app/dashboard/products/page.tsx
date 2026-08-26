@@ -23,6 +23,7 @@ export default async function Products() {
       price: product.price,
       variants: product.productVariants,
       image,
+      itemType: product.itemType,
     }
   })
  

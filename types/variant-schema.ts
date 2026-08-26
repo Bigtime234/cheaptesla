@@ -10,6 +10,8 @@ export const VariantSchema = z.object({
   color: z
     .string()
     .min(3, { message: "Color must be at least 3 characters long" }),
+  size: z.string().optional(),
+  available: z.boolean(),
   tags: z.array(z.string()).min(1, {
     message: "You must provide at least one tag",
   }),

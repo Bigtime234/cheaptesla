@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, useMemo } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
@@ -24,6 +24,21 @@ export default function FeaturedJerseys({ variants, session }: FeaturedJerseysPr
   const router = useRouter()
   const { addToCart } = useCartStore()
   const [quantities] = useState<Record<number, number>>({})
+
+  // One card per product everywhere — not one per color/size. Customers
+  // pick their exact variant on the product page itself.
+  const displayVariants = useMemo(() => {
+    const chosen = new Map<number, VariantsWithProduct>()
+    variants.forEach((variant) => {
+      const current = chosen.get(variant.productID)
+      if (!current || (!current.available && variant.available)) {
+        chosen.set(variant.productID, variant)
+      }
+    })
+    return variants.filter(
+      (variant) => chosen.get(variant.productID)?.id === variant.id
+    )
+  }, [variants])
 
   useEffect(() => {
     const init = async () => {
@@ -124,7 +139,7 @@ export default function FeaturedJerseys({ variants, session }: FeaturedJerseysPr
           ref={cardsRef}
           className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8"
         >
-          {variants?.map((variant, index) => {
+          {displayVariants?.map((variant, index) => {
             const image = variant.variantImages?.[0]?.url || '/placeholder.jpg'
             const hoverImage = variant.variantImages?.[1]?.url || image
             const tag = TAGS[index % TAGS.length]
@@ -167,7 +182,7 @@ export default function FeaturedJerseys({ variants, session }: FeaturedJerseysPr
                   </div>
 
                   {/* Add to Cart / Select Size overlay on hover */}
-                  {variant.product.itemType === 'apparel' ? (
+                  {variant.product.itemType !== 'equipment' ? (
                     <Link
                       href={`/products/${variant.id}?id=${variant.id}&productID=${variant.productID}&price=${variant.product.price}&title=${variant.product.title}&type=${variant.productType}&image=${image}&itemType=${variant.product.itemType}`}
                       className="absolute inset-x-0 bottom-0 z-10 bg-black py-4 text-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 w-full"

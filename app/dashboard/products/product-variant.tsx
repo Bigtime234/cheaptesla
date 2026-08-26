@@ -31,12 +31,14 @@ import { createVariant } from "@/lib/actions/create-variant"
 import { deleteVariant } from "@/lib/actions/delete-variant"
 import { toast } from "sonner"
 import { forwardRef, useEffect, useState, useCallback } from "react"
+import { Checkbox } from "@/components/ui/checkbox"
 
 type VariantProps = {
   children: React.ReactNode
   editMode: boolean
   productID?: number
   variant?: VariantsWithImagesTags
+  itemType?: "apparel" | "equipment" | "footwear"
 }
 
 // Type for action results
@@ -50,17 +52,21 @@ type ActionResult = {
 // VariantImages component doesn't accept props - it manages its own state
 
 export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
-  ({ children, editMode, productID, variant }, ref) => {
+  ({ children, editMode, productID, variant, itemType = "apparel" }, ref) => {
+    const isFootwear = itemType === "footwear"
+
     const form = useForm<z.infer<typeof VariantSchema>>({
       resolver: zodResolver(VariantSchema),
       defaultValues: {
         tags: [],
         variantImages: [],
         color: "#000000",
+        size: "",
+        available: true,
         editMode,
         id: undefined,
         productID,
-        productType: "Black Notebook",
+        productType: isFootwear ? "Regular Fit" : "Black Notebook",
       },
     })
 
@@ -73,10 +79,12 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
           tags: [],
           variantImages: [],
           color: "#000000",
+          size: "",
+          available: true,
           editMode: false,
           id: undefined,
           productID,
-          productType: "Black Notebook",
+          productType: isFootwear ? "Regular Fit" : "Black Notebook",
         })
         return
       }
@@ -88,6 +96,8 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
           productID: variant.productID,
           productType: variant.productType,
           color: variant.color,
+          size: variant.size ?? "",
+          available: variant.available ?? true,
           tags: variant.variantTags.map((tag) => tag.tag),
           variantImages: variant.variantImages.map((img) => ({
             name: img.name,
@@ -96,7 +106,7 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
           })),
         })
       }
-    }, [editMode, variant, form, productID])
+    }, [editMode, variant, form, productID, isFootwear])
 
     useEffect(() => {
       setEdit()
@@ -165,7 +175,7 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
     return (
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogTrigger asChild>{children}</DialogTrigger>
-        <DialogContent className="lg:max-w-screen-lg overflow-y-scroll max-h-[860px]">
+        <DialogContent className="lg:max-w-screen-lg overflow-y-auto max-h-[85vh]">
           <DialogHeader>
             <DialogTitle>
               {editMode ? "Edit" : "Create"} your variant
@@ -193,19 +203,66 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
                   </FormItem>
                 )}
               />
-              <FormField
-                control={form.control}
-                name="color"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Variant Color</FormLabel>
-                    <FormControl>
-                      <Input type="color" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+
+              {isFootwear ? (
+                <FormField
+                  control={form.control}
+                  name="size"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Size</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g. 42" {...field} />
+                      </FormControl>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Only add a size here if you&apos;ve confirmed it&apos;s
+                        actually available from your supplier.
+                      </p>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ) : (
+                <FormField
+                  control={form.control}
+                  name="color"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Variant Color</FormLabel>
+                      <FormControl>
+                        <Input type="color" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {isFootwear && (
+                <FormField
+                  control={form.control}
+                  name="available"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-center gap-3 space-y-0 rounded-md border p-3">
+                      <FormControl>
+                        <Checkbox
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                      <div>
+                        <FormLabel>Available</FormLabel>
+                        <p className="text-xs text-muted-foreground">
+                          Uncheck this the moment your supplier runs out — the
+                          size stays saved but disappears from the customer's
+                          picker instantly.
+                        </p>
+                      </div>
+                    </FormItem>
+                  )}
+                />
+              )}
+
               <FormField
                 control={form.control}
                 name="tags"

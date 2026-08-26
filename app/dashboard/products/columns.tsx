@@ -33,6 +33,7 @@ type ProductColumn = {
   image: string
   variants: VariantsWithImagesTags[]
   id: number
+  itemType: "apparel" | "equipment" | "footwear"
 }
 
 // Type for the action result
@@ -143,15 +144,32 @@ export const columns: ColumnDef<ProductColumn>[] = [
                         productID={variant.productID}
                         variant={variant}
                         editMode={true}
+                        itemType={row.original.itemType}
                       >
-                        <div
-                          className="w-5 h-5 rounded-full border border-gray-300 cursor-pointer hover:border-gray-500 transition-colors"
-                          style={{ background: variant.color || '#000000' }}
-                        />
+                        {variant.size ? (
+                          <div
+                            className={`w-8 h-6 rounded border flex items-center justify-center text-[0.6rem] font-bold cursor-pointer transition-colors ${
+                              variant.available
+                                ? "border-gray-300 hover:border-gray-500 text-gray-700"
+                                : "border-red-200 bg-red-50 text-red-400"
+                            }`}
+                          >
+                            {variant.size}
+                          </div>
+                        ) : (
+                          <div
+                            className="w-5 h-5 rounded-full border border-gray-300 cursor-pointer hover:border-gray-500 transition-colors"
+                            style={{ background: variant.color || '#000000' }}
+                          />
+                        )}
                       </ProductVariant>
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>{variant.productType || 'Unknown Type'}</p>
+                      <p>
+                        {variant.size
+                          ? `Size ${variant.size} — ${variant.available ? "Available" : "Out of Stock"}`
+                          : variant.productType || 'Unknown Type'}
+                      </p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
@@ -165,7 +183,11 @@ export const columns: ColumnDef<ProductColumn>[] = [
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
-                <ProductVariant productID={row.original.id} editMode={false}>
+                <ProductVariant
+                  productID={row.original.id}
+                  editMode={false}
+                  itemType={row.original.itemType}
+                >
                   <div className="cursor-pointer inline-flex items-center justify-center">
                     <PlusCircle className="h-5 w-5 text-gray-500 hover:text-gray-700 transition-colors" />
                   </div>
@@ -226,4 +248,4 @@ export const columns: ColumnDef<ProductColumn>[] = [
     header: "Actions",
     cell: ActionCell,
   },
-]   
+]

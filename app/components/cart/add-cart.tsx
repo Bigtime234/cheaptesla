@@ -14,6 +14,8 @@ interface AddCartProps {
     productID: number
     productType: string
     color: string
+    size?: string | null
+    available?: boolean
     product: {
       id: number
       title: string
@@ -33,6 +35,7 @@ interface AddCartProps {
     price: number
     image: string
     itemType?: string
+    size?: string | null
   }
 }
 
@@ -44,13 +47,13 @@ export default function AddCart({ variant, fallbackData }: AddCartProps) {
   const [playerNumber, setPlayerNumber] = useState("")
   const params = useSearchParams()
 
-  const urlId = Number(params.get("id"))
-  const urlProductID = Number(params.get("productID"))
-  const urlTitle = params.get("title")
-  const urlType = params.get("type")
-  const urlPrice = Number(params.get("price"))
-  const urlImage = params.get("image")
-  const urlItemType = params.get("itemType") || "apparel"
+  const urlId = Number(params?.get("id"))
+  const urlProductID = Number(params?.get("productID"))
+  const urlTitle = params?.get("title")
+  const urlType = params?.get("type")
+  const urlPrice = Number(params?.get("price"))
+  const urlImage = params?.get("image")
+  const urlItemType = params?.get("itemType") || "apparel"
 
   let productData: any = null
 
@@ -63,6 +66,7 @@ export default function AddCart({ variant, fallbackData }: AddCartProps) {
       price: urlPrice,
       image: urlImage,
       itemType: urlItemType,
+      size: null, // URL-param fallback has no footwear size context
     }
   } else if (variant) {
     productData = {
@@ -75,9 +79,14 @@ export default function AddCart({ variant, fallbackData }: AddCartProps) {
         variant.product.productVariants?.[0]?.variantImages?.[0]?.url ||
         "/placeholder.jpg",
       itemType: variant.product.itemType ?? "apparel",
+      size: variant.size ?? null,
     }
   } else if (fallbackData) {
-    productData = { ...fallbackData, itemType: fallbackData.itemType ?? "apparel" }
+    productData = {
+      ...fallbackData,
+      itemType: fallbackData.itemType ?? "apparel",
+      size: fallbackData.size ?? null,
+    }
   }
 
   if (!productData) {
@@ -86,10 +95,16 @@ export default function AddCart({ variant, fallbackData }: AddCartProps) {
   }
 
   const isApparel = productData.itemType === "apparel"
+  const isFootwear = productData.itemType === "footwear"
 
   const handleAddToCart = () => {
     if (isApparel && !size) {
       toast.error("Please select a size")
+      return
+    }
+
+    if (isFootwear && !productData.size) {
+      toast.error("This size is no longer available. Please pick another.")
       return
     }
 
@@ -105,7 +120,7 @@ export default function AddCart({ variant, fallbackData }: AddCartProps) {
       name: `${productData.title} ${productData.type}`,
       price: productData.price,
       image: productData.image,
-      size: isApparel ? size : undefined,
+      size: isApparel ? size : isFootwear ? productData.size : undefined,
       playerName: isApparel ? (playerName.trim() || undefined) : undefined,
       playerNumber: isApparel ? (playerNumber.trim() || undefined) : undefined,
     })

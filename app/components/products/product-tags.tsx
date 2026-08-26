@@ -19,8 +19,8 @@ const sports = [
 export default function ProductTags() {
   const router = useRouter()
   const params = useSearchParams()
-  const category = params.get("category") || ""
-  const search = params.get("search") || ""
+  const category = params?.get("category") || ""
+  const search = params?.get("search") || ""
   const [isPending, startTransition] = useTransition()
   const inputRef = useRef<HTMLInputElement>(null)
   const sectionRef = useRef<HTMLElement>(null)

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import formatPrice from '@/lib/format-price';
@@ -17,6 +17,21 @@ export default function BestSellers({ variants }: BestSellersProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const floatingImgRef = useRef<HTMLDivElement>(null);
+
+  // One card per product everywhere — not one per color/size. Customers
+  // pick their exact variant on the product page itself.
+  const displayVariants = useMemo(() => {
+    const chosen = new Map<number, VariantsWithProduct>()
+    variants.forEach((variant) => {
+      const current = chosen.get(variant.productID)
+      if (!current || (!current.available && variant.available)) {
+        chosen.set(variant.productID, variant)
+      }
+    })
+    return variants.filter(
+      (variant) => chosen.get(variant.productID)?.id === variant.id
+    )
+  }, [variants])
 
   useEffect(() => {
     const init = async () => {
@@ -82,7 +97,7 @@ export default function BestSellers({ variants }: BestSellersProps) {
 
         {/* Numbered list */}
         <div ref={listRef} className="divide-y divide-black/10" style={{ opacity: 1 }}>
-          {variants?.map((variant, index) => {
+          {displayVariants?.map((variant, index) => {
             const image = variant.variantImages?.[0]?.url || '/placeholder.jpg'
             const rank = String(index + 1).padStart(2, '0')
 
@@ -178,10 +193,10 @@ export default function BestSellers({ variants }: BestSellersProps) {
         className="fixed top-0 left-0 w-48 h-60 pointer-events-none z-50 transition-opacity duration-300"
         style={{ opacity: hoveredIndex !== null ? 1 : 0 }}
       >
-        {hoveredIndex !== null && variants[hoveredIndex] && (
+        {hoveredIndex !== null && displayVariants[hoveredIndex] && (
           <Image
-            src={variants[hoveredIndex].variantImages?.[0]?.url || '/placeholder.jpg'}
-            alt={variants[hoveredIndex].product.title}
+            src={displayVariants[hoveredIndex].variantImages?.[0]?.url || '/placeholder.jpg'}
+            alt={displayVariants[hoveredIndex].product.title}
             fill
             className="object-cover"
             sizes="192px"
