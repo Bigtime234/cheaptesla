@@ -7,92 +7,29 @@ import { eq } from "drizzle-orm"
 import { users } from "@/server/schema"
 import { revalidatePath } from "next/cache"
 
-const action = createSafeActionClient();
+const action = createSafeActionClient()
 
 export const settings = action
   .schema(SettingsSchema)
   .action(async ({ parsedInput: values }) => {
-    console.log("🚀 Action started with values:", values);
-    
+    const session = await auth()
+    const userId = session?.user?.id
+    if (!userId) return { error: "Please sign in" }
+
     try {
-      // Check auth
-      const user = await auth();
-      console.log("👤 Auth result:", user);
-      
-      if (!user) {
-        console.log("❌ No user found");
-        return { error: "User not found" };
-      }
-
-      // Check if user.user exists or if it's just user.id
-      const userId = user.user?.id;
-      console.log("🔍 Using user ID:", userId);
-
-      if (!userId) {
-        console.log("❌ No user ID found");
-        return { error: "Invalid user session" };
-      }
-
-      // Find user in database
-      console.log("🔍 Looking for user in database...");
-      const dbUser = await db.query.users.findFirst({
-        where: eq(users.id, userId),
-      });
-      
-      console.log("📊 Database user found:", dbUser);
-      
-      if (!dbUser) {
-        console.log("❌ User not found in database");
-        return { error: "User not found in database" };
-      }
-
-      // Update user
-      console.log("🔄 Updating user with:", { name: values.name, image: values.image });
-      
-      const updateResult = await db
+      // Only the signed-in user's own name and picture can change here.
+      const [updated] = await db
         .update(users)
-        .set({
-          name: values.name,
-          image: values.image,
-        })
-        .where(eq(users.id, dbUser.id));
+        .set({ name: values.name, image: values.image })
+        .where(eq(users.id, userId))
+        .returning({ id: users.id })
 
-      console.log("✅ Update result:", updateResult);
+      if (!updated) return { error: "User not found" }
 
-      // Revalidate path
-      revalidatePath("/dashboard/settings");
-      console.log("🔄 Path revalidated");
-
-      return { success: "Settings updated successfully!" };
-      
+      revalidatePath("/dashboard/settings")
+      return { success: "Settings updated successfully!" }
     } catch (error) {
-      console.error("💥 Error in settings action:", error);
-      return { 
-        error: `Database error: ${error instanceof Error ? error.message : 'Unknown error'}` 
-      };
+      console.error("settings failed:", error)
+      return { error: "Could not update your settings" }
     }
-  });
-
-// Alternative: Simple test function to check if basic functionality works
-export async function testSettings() {
-  try {
-    const user = await auth();
-    console.log("Test - Auth user:", user);
-    
-    if (!user) return { error: "No auth" };
-    
-    const userId = user.user?.id;
-    console.log("Test - User ID:", userId);
-    
-    const dbUser = await db.query.users.findFirst({
-      where: eq(users.id, userId),
-    });
-    
-    console.log("Test - DB User:", dbUser);
-    
-    return { success: "Test passed", user: dbUser };
-  } catch (error) {
-    console.error("Test error:", error);
-    return { error: error instanceof Error ? error.message : "Unknown error" };
-  }
-}
+  })

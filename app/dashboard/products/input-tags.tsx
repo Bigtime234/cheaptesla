@@ -52,6 +52,7 @@ export const InputTags = forwardRef<HTMLInputElement, InputTagsProps>(
                   {tag}
                   <button
                     className="w-3 ml-1"
+                    aria-label={`Remove tag ${tag}`}
                     onClick={() => onChange(value.filter((i) => i !== tag))}
                   >
                     <XIcon className="w-3" />

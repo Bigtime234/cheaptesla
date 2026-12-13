@@ -1,219 +1,232 @@
 'use client'
 
-import React, { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
+import { MotionConfig, motion, useReducedMotion, type Variants } from 'motion/react'
 
-export default function HeroSection() {
-  const sectionRef = useRef<HTMLElement>(null)
-  const titleRef = useRef<HTMLHeadingElement>(null)
-  const subtitleRef = useRef<HTMLParagraphElement>(null)
-  const ctaRef = useRef<HTMLDivElement>(null)
-  const overlayRef = useRef<HTMLDivElement>(null)
-  const imgRef = useRef<HTMLDivElement>(null)
-  const scrollLineRef = useRef<HTMLDivElement>(null)
+/* ---------- Edit this block to change the hero ---------- */
+// Placeholder specs and prices: replace with your real data.
+const HERO = {
+  name: 'Cybertruck',
+  line: 'Stainless steel exoskeleton. Tri-motor power. Room for five.',
+  video: '/hero.mp4',
+  poster: '/hero-poster.jpg',
+  orderHref: '/products',
+  demoHref: '/products',
+  stats: [
+    { to: 325, suffix: ' mi', decimals: 0, label: 'Range (est.)' },
+    { to: 2.6, suffix: ' s', decimals: 1, label: '0–60 mph' },
+    { to: 79990, prefix: '$', decimals: 0, label: 'Starting price' },
+  ],
+}
+
+const EASE: [number, number, number, number] = [0.32, 0.72, 0, 1]
+
+const container: Variants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.12, delayChildren: 0.35 } },
+}
+
+const rise: Variants = {
+  hidden: { opacity: 0, y: 24 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.9, ease: EASE } },
+}
+
+const maskUp: Variants = {
+  hidden: { y: '110%' },
+  show: { y: 0, transition: { duration: 1.1, ease: EASE } },
+}
+
+/* ---------- Count-up number ---------- */
+function CountUp({
+  to,
+  decimals = 0,
+  prefix = '',
+  suffix = '',
+  delay = 0.9,
+  duration = 1.8,
+  skip = false,
+}: {
+  to: number
+  decimals?: number
+  prefix?: string
+  suffix?: string
+  delay?: number
+  duration?: number
+  skip?: boolean
+}) {
+  const [value, setValue] = useState(0)
 
   useEffect(() => {
-    let gsap: any
-    let ScrollTrigger: any
-
-    const init = async () => {
-      const gsapMod = await import('gsap')
-      const stMod = await import('gsap/ScrollTrigger')
-      gsap = gsapMod.gsap
-      ScrollTrigger = stMod.ScrollTrigger
-      gsap.registerPlugin(ScrollTrigger)
-
-      gsap.set(titleRef.current, { yPercent: 110, opacity: 0 })
-      gsap.set(subtitleRef.current, { y: 30, opacity: 0 })
-      gsap.set(ctaRef.current, { y: 20, opacity: 0 })
-
-      const tl = gsap.timeline({ delay: 0.2 })
-      tl.to(overlayRef.current, {
-        xPercent: 101,
-        duration: 1.4,
-        ease: 'power4.inOut',
-      })
-        .to(imgRef.current, { scale: 1, duration: 1.4, ease: 'power4.out' }, '-=1.4')
-        .to(titleRef.current, { yPercent: 0, opacity: 1, duration: 1.2, ease: 'power4.out' }, '-=0.8')
-        .to(subtitleRef.current, { y: 0, opacity: 1, duration: 0.9, ease: 'power3.out' }, '-=0.7')
-        .to(ctaRef.current, { y: 0, opacity: 1, duration: 0.8, ease: 'power3.out' }, '-=0.6')
-
-      if (scrollLineRef.current) {
-        gsap.to(scrollLineRef.current, {
-          yPercent: 200,
-          repeat: -1,
-          duration: 1.5,
-          ease: 'power1.inOut',
-        })
-      }
-
-      gsap.to(imgRef.current, {
-        scrollTrigger: {
-          trigger: sectionRef.current,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: true,
-        },
-        yPercent: -15,
-        ease: 'none',
-      })
+    if (skip) {
+      setValue(to)
+      return
     }
+    let raf = 0
+    const start = performance.now() + delay * 1000
+    const tick = (now: number) => {
+      const p = Math.min(Math.max((now - start) / (duration * 1000), 0), 1)
+      setValue(to * (1 - Math.pow(1 - p, 4))) // ease-out quart
+      if (p < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [to, delay, duration, skip])
 
-    init()
-  }, [])
+  const fmt = (n: number) =>
+    `${prefix}${n.toLocaleString('en-US', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    })}${suffix}`
 
   return (
-    <section
-      ref={sectionRef}
-      className="relative min-h-screen flex flex-col justify-end pb-20 overflow-hidden bg-black"
-    >
-      {/* Hero image */}
-      <div className="absolute inset-0">
-        <div
-          ref={overlayRef}
-          className="absolute inset-0 bg-black z-[2]"
-        />
-        <div ref={imgRef} className="relative w-full h-full" style={{ transform: 'scale(1.12)' }}>
-          <Image
-            src="/hero-main.jpg"
-            alt="Elite athlete in motion, dark dramatic studio lighting, monochromatic intensity"
-            fill
-            priority
-            className="object-cover object-center"
-            sizes="100vw"
+    <>
+      <span aria-hidden className="tabular-nums">
+        {fmt(value)}
+      </span>
+      <span className="sr-only">{fmt(to)}</span>
+    </>
+  )
+}
+
+/* ---------- Hero ---------- */
+export default function HeroSection() {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [fading, setFading] = useState(false)
+  const reduce = useReducedMotion()
+
+  // Play only while the hero is on screen; show the poster only if the person prefers reduced motion.
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    v.muted = true // some browsers ignore the muted attribute alone, and block autoplay without it
+    if (reduce) {
+      v.pause()
+      return
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) v.play().catch(() => {})
+        else v.pause()
+      },
+      { threshold: 0.15 }
+    )
+    io.observe(v)
+    return () => io.disconnect()
+  }, [reduce])
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current)
+  }, [])
+
+  // The clip's end doesn't match its start, so dip to black before restarting instead of a hard loop cut.
+  const handleEnded = () => {
+    setFading(true)
+    timer.current = setTimeout(() => {
+      const v = videoRef.current
+      if (!v) return
+      v.currentTime = 0
+      v.play().catch(() => {})
+      setFading(false)
+    }, 500)
+  }
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <section
+        aria-labelledby="hero-title"
+        className="relative h-svh min-h-[620px] overflow-hidden bg-black text-white"
+      >
+        {/* Video: full-bleed on phones (the clip is portrait), right-hand panel on desktop */}
+        <motion.div
+          className="absolute inset-0 lg:left-auto lg:w-[56%]"
+          initial={{ opacity: 0, scale: 1.06 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 1.8, ease: EASE }}
+        >
+          <video
+            ref={videoRef}
+            src={HERO.video}
+            poster={HERO.poster}
+            muted
+            playsInline
+            preload="auto"
+            aria-hidden="true"
+            tabIndex={-1}
+            onEnded={handleEnded}
+            className={`h-full w-full object-cover transition-opacity duration-500 ${
+              fading ? 'opacity-0' : 'opacity-100'
+            }`}
           />
-        </div>
-        {/* Dark scrim for text legibility */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/20 z-[1]" />
-      </div>
+          {/* blends the video's left edge into the black text side */}
+          <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-black via-black/25 to-transparent lg:block" />
+          {/* keeps text readable at the bottom on phones */}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-black/35 lg:from-black/50 lg:via-transparent" />
+        </motion.div>
 
-      {/* Editorial secondary image — right side panel */}
-      <div className="absolute right-0 top-0 h-full w-[38%] z-[2] hidden lg:block overflow-hidden">
-        <div
-          className="absolute inset-0 z-[1]"
-          style={{ clipPath: 'polygon(12% 0%, 100% 0%, 100% 100%, 0% 100%)' }}
-        >
-          <Image
-            src="/melanin-jersey.jpg"
-            alt="Model wearing NSA jersey, editorial fashion photography"
-            fill
-            priority
-            className="object-cover object-top"
-            sizes="38vw"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/10 to-transparent z-[1]" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent z-[1]" />
-        </div>
-        <div className="absolute left-[11%] top-0 h-full w-[1px] bg-white/10 z-[2]" />
-        <div className="absolute bottom-24 right-8 z-[3] text-right">
-          <p className="text-white/40 text-[0.5rem] tracking-[0.4em] uppercase font-semibold">SS26 Drop</p>
-          <p className="text-white/60 text-[0.65rem] tracking-[0.3em] uppercase font-bold mt-1">New Arrival</p>
-        </div>
-      </div>
-
-      {/* Vertical side labels */}
-      <div className="absolute left-6 top-1/2 -translate-y-1/2 z-10 hidden lg:flex items-center gap-3">
-        <div
-          className="text-white/30 text-[0.55rem] font-semibold uppercase tracking-[0.4em]"
-          style={{ writingMode: 'vertical-rl' }}
-        >
-          SS26 / Sport Identity
-        </div>
-      </div>
-      <div className="absolute right-6 top-1/2 -translate-y-1/2 z-10 hidden lg:flex items-center gap-3">
-        <div
-          className="text-white/30 text-[0.55rem] font-semibold uppercase tracking-[0.4em]"
-          style={{ writingMode: 'vertical-rl' }}
-        >
-          Premium Athletic Wear
-        </div>
-      </div>
-
-      {/* Wordmark overlay — decorative background */}
-      <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-[1]">
-        <span
-          className="text-white font-black uppercase"
-          style={{
-            fontSize: 'clamp(8rem, 30vw, 32rem)',
-            lineHeight: 0.82,
-            letterSpacing: '-0.05em',
-            opacity: 0.04,
-          }}
-        >
-          NSA
-        </span>
-      </div>
-
-      {/* Hero content */}
-      <div className="relative z-10 max-w-screen-2xl mx-auto px-6 md:px-10 w-full pt-32">
-        <div className="max-w-4xl">
-          <p
-            ref={subtitleRef}
-            className="text-white/50 font-semibold uppercase mb-6 tracking-[0.5em]"
-            style={{ fontSize: '0.7rem', opacity: 1 }}
+        {/* Content */}
+        <div className="relative z-10 mx-auto flex h-full w-full max-w-screen-2xl flex-col justify-end px-5 pb-8 md:px-8 lg:justify-center lg:pb-0">
+          <motion.div
+            variants={container}
+            initial="hidden"
+            animate="show"
+            className="max-w-[40rem]"
           >
-            New Season Drop — SS26
-          </p>
+            <span className="block overflow-hidden pb-[0.12em] -mb-[0.12em]">
+              <motion.h1
+                id="hero-title"
+                variants={maskUp}
+                className="text-[clamp(3rem,6.4vw,6.5rem)] font-medium leading-[0.95] tracking-[-0.035em]"
+              >
+                {HERO.name}
+              </motion.h1>
+            </span>
 
-          <div className="overflow-hidden mb-8">
-            <h1
-              ref={titleRef}
-              className="text-white font-black uppercase leading-none"
-              style={{
-                fontSize: 'clamp(3.5rem, 12vw, 10rem)',
-                letterSpacing: '-0.04em',
-                opacity: 1,
-              }}
+            <motion.p
+              variants={rise}
+              className="mt-4 max-w-md text-[15px] leading-relaxed text-white/75 md:text-base"
             >
-              NSA
-            </h1>
-          </div>
+              {HERO.line}
+            </motion.p>
 
-          <p
-            className="text-white/70 max-w-md leading-relaxed mb-10"
-            style={{ fontSize: 'clamp(0.9rem, 1.5vw, 1.1rem)' }}
-          >
-            Premium sports jerseys and accessories engineered for those who
-            play at the highest level — and dress like it.
-          </p>
+            <motion.div variants={rise} className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link
+                href={HERO.orderHref}
+                className="flex h-10 min-w-[12rem] items-center justify-center rounded-[4px] bg-[#3E6AE1] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[#3457b1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Order now
+              </Link>
+              <Link
+                href={HERO.demoHref}
+                className="flex h-10 min-w-[12rem] items-center justify-center rounded-[4px] bg-[#F4F4F4]/85 px-6 text-[14px] font-medium text-[#171A20] backdrop-blur transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Demo drive
+              </Link>
+            </motion.div>
 
-          <div
-            ref={ctaRef}
-            className="flex flex-col sm:flex-row items-start sm:items-center gap-5"
-            style={{ opacity: 1 }}
-          >
-            <Link
-              href="/products"
-              className="bg-white text-black font-black uppercase tracking-[0.2em] px-8 py-4 text-[0.7rem] flex items-center gap-3 hover:bg-white/90 transition-all duration-300"
+            <motion.dl
+              variants={rise}
+              className="mt-10 grid grid-cols-3 gap-4 border-t border-white/15 pt-5 lg:mt-14 lg:max-w-lg"
             >
-              Shop Now
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M5 12h14M12 5l7 7-7 7" />
-              </svg>
-            </Link>
-            <Link
-              href="/products"
-              className="border border-white/30 text-white font-black uppercase tracking-[0.2em] px-8 py-4 text-[0.7rem] hover:border-white hover:bg-white/5 transition-all duration-300"
-            >
-              View Jerseys
-            </Link>
-          </div>
+              {HERO.stats.map((s) => (
+                <div key={s.label} className="flex flex-col-reverse">
+                  <dt className="mt-1 text-[12px] text-white/60 md:text-[13px]">{s.label}</dt>
+                  <dd className="text-xl font-medium md:text-2xl">
+                    <CountUp
+                      to={s.to}
+                      decimals={s.decimals}
+                      prefix={'prefix' in s ? s.prefix : ''}
+                      suffix={'suffix' in s ? s.suffix : ''}
+                      skip={!!reduce}
+                    />
+                  </dd>
+                </div>
+              ))}
+            </motion.dl>
+          </motion.div>
         </div>
-      </div>
-
-      {/* Scroll indicator */}
-      <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-3">
-        <span className="text-white/30 text-[0.55rem] tracking-[0.5em] uppercase font-semibold">
-          Scroll
-        </span>
-        <div className="w-[1px] h-10 bg-white/10 relative overflow-hidden">
-          <div
-            ref={scrollLineRef}
-            className="absolute top-0 left-0 w-full h-full bg-white/60 -translate-y-full"
-          />
-        </div>
-      </div>
-    </section>
+      </section>
+    </MotionConfig>
   )
 }

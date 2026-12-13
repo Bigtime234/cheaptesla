@@ -15,16 +15,25 @@ const dmSans = DM_Sans({
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  themeColor: '#000000',
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
-  title: 'NSA — Premium Sports Jerseys & Apparel',
-  description: 'NSA delivers premium sports jerseys and accessories for athletes and streetwear enthusiasts who demand elite quality and uncompromising style.',
-  icons: {
-    icon: [{ url: '/favicon.ico', type: 'image/x-icon' }],
+  title: {
+    default: 'Tesla |Cheap Electric Cars',
+    template: '%s | Tesla',
   },
-};
+  description:
+    'Explore and order electric vehicles online. Compare models, choose your color and options, and see the price up front.',
+  openGraph: {
+    type: 'website',
+    siteName: 'Tesla',
+    title: 'Tesla | Electric Cars',
+    description: 'Explore and order electric vehicles online.',
+    images: [{ url: '/hero-poster.jpg', width: 720, height: 1280, alt: 'Tesla Cybertruck' }],
+  },
+}
 
 export default function RootLayout({
   children,

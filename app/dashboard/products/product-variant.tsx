@@ -32,13 +32,13 @@ import { deleteVariant } from "@/lib/actions/delete-variant"
 import { toast } from "sonner"
 import { forwardRef, useEffect, useState, useCallback } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
+import { TbCurrencyNaira } from "react-icons/tb"
 
 type VariantProps = {
   children: React.ReactNode
   editMode: boolean
   productID?: number
   variant?: VariantsWithImagesTags
-  itemType?: "apparel" | "equipment" | "footwear"
 }
 
 // Type for action results
@@ -49,46 +49,39 @@ type ActionResult = {
   }
 }
 
-// VariantImages component doesn't accept props - it manages its own state
+type VariantForm = z.input<typeof VariantSchema>
 
+// One variant = one color of a car:
+//   productType     = the color's name ("Pearl White")
+//   color           = the swatch (hex)
+//   priceAdjustment = extra cost for this color (0 = included)
 export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
-  ({ children, editMode, productID, variant, itemType = "apparel" }, ref) => {
-    const isFootwear = itemType === "footwear"
+  ({ children, editMode, productID, variant }, ref) => {
+    const blank: VariantForm = {
+      tags: [],
+      variantImages: [],
+      color: "#ffffff",
+      priceAdjustment: 0,
+      available: true,
+      editMode: false,
+      id: undefined,
+      productID: productID as number,
+      productType: "",
+    }
 
-    const form = useForm<z.infer<typeof VariantSchema>>({
+    const form = useForm<VariantForm, unknown, z.output<typeof VariantSchema>>({
       resolver: zodResolver(VariantSchema),
-      defaultValues: {
-        tags: [],
-        variantImages: [],
-        color: "#000000",
-        size: "",
-        available: true,
-        editMode,
-        id: undefined,
-        productID,
-        productType: isFootwear ? "Regular Fit" : "Black Notebook",
-      },
+      defaultValues: { ...blank, editMode },
     })
 
     const [open, setOpen] = useState(false)
 
-    // Memoize the setEdit function to prevent unnecessary re-renders
     const setEdit = useCallback(() => {
       if (!editMode) {
-        form.reset({
-          tags: [],
-          variantImages: [],
-          color: "#000000",
-          size: "",
-          available: true,
-          editMode: false,
-          id: undefined,
-          productID,
-          productType: isFootwear ? "Regular Fit" : "Black Notebook",
-        })
+        form.reset(blank)
         return
       }
-      
+
       if (editMode && variant) {
         form.reset({
           editMode: true,
@@ -96,7 +89,7 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
           productID: variant.productID,
           productType: variant.productType,
           color: variant.color,
-          size: variant.size ?? "",
+          priceAdjustment: variant.priceAdjustment,
           available: variant.available ?? true,
           tags: variant.variantTags.map((tag) => tag.tag),
           variantImages: variant.variantImages.map((img) => ({
@@ -106,7 +99,8 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
           })),
         })
       }
-    }, [editMode, variant, form, productID, isFootwear])
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editMode, variant, form, productID])
 
     useEffect(() => {
       setEdit()
@@ -114,12 +108,12 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
 
     const { execute, status } = useAction(createVariant, {
       onExecute() {
-        toast.loading("Creating variant")
+        toast.loading("Saving color...")
         setOpen(false)
       },
       onSuccess(data: ActionResult) {
         toast.dismiss()
-        
+
         if (data?.data?.error) {
           toast.error(data.data.error)
         }
@@ -129,22 +123,21 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
       },
       onError(error) {
         toast.dismiss()
-        
-        toast.error("Failed to create variant")
-        console.error("Create variant error:", error)
+        toast.error("Failed to save color")
+        console.error("Save color error:", error)
       },
     })
 
-    // Handle delete variant - using regular function call instead of useAction
     const handleDelete = async (id: number) => {
+      if (!window.confirm("Delete this color? This can't be undone.")) return
       try {
-        toast.loading("Deleting variant")
+        toast.loading("Deleting color...")
         setOpen(false)
-        
+
         const result = await deleteVariant({ id })
-        
+
         toast.dismiss()
-        
+
         if (result.error) {
           toast.error(result.error)
         } else if (result.success) {
@@ -152,20 +145,19 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
         }
       } catch (error) {
         toast.dismiss()
-        toast.error("Failed to delete variant")
-        console.error("Delete variant error:", error)
+        toast.error("Failed to delete color")
+        console.error("Delete color error:", error)
       }
     }
 
-    function onSubmit(values: z.infer<typeof VariantSchema>) {
+    function onSubmit(values: z.output<typeof VariantSchema>) {
       execute(values)
     }
 
-    // Reset form when dialog closes
+    // Reset the form when the dialog closes
     const handleOpenChange = (newOpen: boolean) => {
       setOpen(newOpen)
       if (!newOpen) {
-        // Small delay to allow dialog to close smoothly
         setTimeout(() => {
           setEdit()
         }, 100)
@@ -177,91 +169,121 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
         <DialogTrigger asChild>{children}</DialogTrigger>
         <DialogContent className="lg:max-w-screen-lg overflow-y-auto max-h-[85vh]">
           <DialogHeader>
-            <DialogTitle>
-              {editMode ? "Edit" : "Create"} your variant
-            </DialogTitle>
+            <DialogTitle>{editMode ? "Edit" : "Add"} a color</DialogTitle>
             <DialogDescription>
-              Manage your product variants here. You can add tags, images, and
-              more.
+              Each color has its own photos, tags and (optionally) an extra
+              price.
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="productType"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Variant Title</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="Pick a title for your variant"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {isFootwear ? (
+              <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
                 <FormField
                   control={form.control}
-                  name="size"
+                  name="productType"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Size</FormLabel>
+                      <FormLabel>Color name</FormLabel>
                       <FormControl>
-                        <Input placeholder="e.g. 42" {...field} />
+                        <Input placeholder="Pearl White" {...field} />
                       </FormControl>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Only add a size here if you&apos;ve confirmed it&apos;s
-                        actually available from your supplier.
-                      </p>
+                      <FormDescription>
+                        Shown to customers. Must be different for each color of
+                        this car.
+                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-              ) : (
+
                 <FormField
                   control={form.control}
                   name="color"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Variant Color</FormLabel>
+                      <FormLabel>Swatch</FormLabel>
                       <FormControl>
-                        <Input type="color" {...field} />
+                        <div className="flex items-center gap-3">
+                          <Input
+                            type="color"
+                            className="h-10 w-14 cursor-pointer p-1"
+                            {...field}
+                          />
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {field.value}
+                          </span>
+                        </div>
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-              )}
+              </div>
 
-              {isFootwear && (
-                <FormField
-                  control={form.control}
-                  name="available"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center gap-3 space-y-0 rounded-md border p-3">
-                      <FormControl>
-                        <Checkbox
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
+              <FormField
+                control={form.control}
+                name="priceAdjustment"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Extra cost for this color</FormLabel>
+                    <FormControl>
+                      <div className="flex items-center gap-2">
+                        <TbCurrencyNaira
+                          size={36}
+                          className="p-2 bg-muted rounded-md"
                         />
-                      </FormControl>
-                      <div>
-                        <FormLabel>Available</FormLabel>
-                        <p className="text-xs text-muted-foreground">
-                          Uncheck this the moment your supplier runs out — the
-                          size stays saved but disappears from the customer's
-                          picker instantly.
-                        </p>
+                        <Input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="0.01"
+                          placeholder="0"
+                          name={field.name}
+                          ref={field.ref}
+                          onBlur={field.onBlur}
+                          value={
+                            typeof field.value === "number" ||
+                            typeof field.value === "string"
+                              ? field.value
+                              : ""
+                          }
+                          onChange={(e) =>
+                            field.onChange(
+                              e.target.value === "" ? 0 : parseFloat(e.target.value)
+                            )
+                          }
+                        />
                       </div>
-                    </FormItem>
-                  )}
-                />
-              )}
+                    </FormControl>
+                    <FormDescription>
+                      Leave at 0 if this color is included in the base price.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="available"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-center gap-3 space-y-0 rounded-md border p-3">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                    <div>
+                      <FormLabel>Available</FormLabel>
+                      <p className="text-xs text-muted-foreground">
+                        Uncheck to hide this color from customers. The color and
+                        any past orders stay saved.
+                      </p>
+                    </div>
+                  </FormItem>
+                )}
+              />
 
               <FormField
                 control={form.control}
@@ -284,16 +306,20 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
                 name="variantImages"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Variant Images</FormLabel>
+                    <FormLabel>Photos</FormLabel>
+                    <FormDescription>
+                      The first photo is the one shown on the home page. Use
+                      wide, landscape shots on a clean background.
+                    </FormDescription>
                     <FormControl>
-                      {/* @ts-ignore - Temporary fix for TypeScript error */}
+                      {/* @ts-ignore - VariantImages manages its own state */}
                       <VariantImages {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              
+
               <div className="flex gap-4 items-center justify-center">
                 {editMode && variant && (
                   <Button
@@ -304,14 +330,19 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
                       handleDelete(variant.id)
                     }}
                   >
-                    Delete Variant
+                    Delete Color
                   </Button>
                 )}
                 <Button
                   type="submit"
                   className="min-w-[120px]"
+                  disabled={status === "executing"}
                 >
-                  {status === "executing" ? "Submitting..." : editMode ? "Update Variant" : "Create Variant"}
+                  {status === "executing"
+                    ? "Saving..."
+                    : editMode
+                      ? "Update Color"
+                      : "Add Color"}
                 </Button>
               </div>
             </form>

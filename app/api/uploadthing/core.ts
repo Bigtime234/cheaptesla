@@ -1,24 +1,28 @@
-import { createUploadthing, type FileRouter } from "uploadthing/next";
+import { createUploadthing, type FileRouter } from "uploadthing/next"
+import { UploadThingError } from "uploadthing/server"
+import { auth } from "@/server/auth"
 
-const f = createUploadthing();
+const f = createUploadthing()
 
 export const ourFileRouter = {
-  avatarUploader: f({ image: { maxFileSize: "2MB" } }).onUploadComplete(
-    async () => {
-      // upload complete but nothing to handle
-    }
-  ),
-
-  variantUploader: f({
-    image: { maxFileCount: 10, maxFileSize: "8MB" },
-  })
-    .onUploadError(async ({ error }) => {
-      console.log(error);
-      console.log("errorrr");
+  // Profile pictures: any signed-in user
+  avatarUploader: f({ image: { maxFileSize: "2MB" } })
+    .middleware(async () => {
+      const session = await auth()
+      if (!session?.user?.id) throw new UploadThingError("Please sign in")
+      return { userId: session.user.id }
     })
-    .onUploadComplete(async ({ file: _file, metadata: _metadata }) => {
-      // No-op: file and metadata available if needed later
-    }),
-} satisfies FileRouter;
+    .onUploadComplete(async () => {}),
 
-export type OurFileRouter = typeof ourFileRouter;
+  // Car photos: admins only
+  variantUploader: f({ image: { maxFileCount: 10, maxFileSize: "8MB" } })
+    .middleware(async () => {
+      const session = await auth()
+      if (!session?.user?.id) throw new UploadThingError("Please sign in")
+      if (session.user.role !== "admin") throw new UploadThingError("Admins only")
+      return { userId: session.user.id }
+    })
+    .onUploadComplete(async () => {}),
+} satisfies FileRouter
+
+export type OurFileRouter = typeof ourFileRouter

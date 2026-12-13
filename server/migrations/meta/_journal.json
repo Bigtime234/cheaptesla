@@ -120,6 +120,13 @@
       "when": 1787492566642,
       "tag": "0016_milky_sugar_man",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797001399743,
+      "tag": "0017_cute_venus",
+      "breakpoints": true
     }
   ]
 }

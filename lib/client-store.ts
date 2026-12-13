@@ -7,118 +7,73 @@ export type Variant = {
 }
 
 export type CartItem = {
+  id: number // product id
   name: string
   image: string
-  id: number
-  variant: Variant
   price: number
-  // Jersey customization
-  size?: string
-  playerName?: string
-  playerNumber?: string
+  variant: Variant
 }
 
-export type CartState = {
+export type CheckoutProgress = "cart-page" | "payment-page" | "confirmation-page"
+
+type CartState = {
   cart: CartItem[]
-  checkoutProgress: "cart-page" | "payment-page" | "confirmation-page"
-  setCheckoutProgress: (
-    val: "cart-page" | "payment-page" | "confirmation-page"
-  ) => void
-  addToCart: (item: CartItem) => void
-  removeFromCart: (item: CartItem) => void
-  clearCart: () => void
+  checkoutProgress: CheckoutProgress
+  setCheckoutProgress: (val: CheckoutProgress) => void
   cartOpen: boolean
   setCartOpen: (val: boolean) => void
-  dispatchLocation: string
-  dispatchFee: number
-  setDispatchLocation: (location: string, fee: number) => void
+  addToCart: (item: CartItem) => void
+  removeFromCart: (item: CartItem) => void // removes one unit, and the item when it hits 0
+  clearCart: () => void
 }
 
 export const useCartStore = create<CartState>()(
   persist(
     (set) => ({
       cart: [],
+      checkoutProgress: "cart-page",
+      setCheckoutProgress: (val) => set({ checkoutProgress: val }),
       cartOpen: false,
       setCartOpen: (val) => set({ cartOpen: val }),
-      clearCart: () => set({ cart: [] }),
-      checkoutProgress: "cart-page",
-      setCheckoutProgress: (val) => set(() => ({ checkoutProgress: val })),
-
-      dispatchLocation: "",
-      dispatchFee: 0,
-      setDispatchLocation: (location, fee) =>
-        set({ dispatchLocation: location, dispatchFee: fee }),
 
       addToCart: (item) =>
         set((state) => {
-          // Match by variantID AND size AND playerName/playerNumber so different
-          // customizations of the same jersey stack as separate line items
-          const existingItem = state.cart.find(
-            (cartItem) =>
-              cartItem.variant.variantID === item.variant.variantID &&
-              cartItem.size === item.size &&
-              cartItem.playerName === item.playerName &&
-              cartItem.playerNumber === item.playerNumber
+          const exists = state.cart.some(
+            (c) => c.variant.variantID === item.variant.variantID
           )
-
-          if (existingItem) {
-            const updatedCart = state.cart.map((cartItem) => {
-              if (
-                cartItem.variant.variantID === item.variant.variantID &&
-                cartItem.size === item.size &&
-                cartItem.playerName === item.playerName &&
-                cartItem.playerNumber === item.playerNumber
-              ) {
-                return {
-                  ...cartItem,
-                  variant: {
-                    ...cartItem.variant,
-                    quantity: cartItem.variant.quantity + item.variant.quantity,
-                  },
-                }
-              }
-              return cartItem
-            })
-            return { cart: updatedCart }
-          } else {
-            return {
-              cart: [
-                ...state.cart,
-                {
-                  ...item,
-                  variant: {
-                    variantID: item.variant.variantID,
-                    quantity: item.variant.quantity,
-                  },
-                },
-              ],
-            }
-          }
-        }),
-      removeFromCart: (item) =>
-        set((state) => {
-          const updatedCart = state.cart.map((cartItem) => {
-            if (
-              cartItem.variant.variantID === item.variant.variantID &&
-              cartItem.size === item.size &&
-              cartItem.playerName === item.playerName &&
-              cartItem.playerNumber === item.playerNumber
-            ) {
-              return {
-                ...cartItem,
-                variant: {
-                  ...cartItem.variant,
-                  quantity: cartItem.variant.quantity - 1,
-                },
-              }
-            }
-            return cartItem
-          })
+          if (!exists) return { cart: [...state.cart, item] }
           return {
-            cart: updatedCart.filter((item) => item.variant.quantity > 0),
+            cart: state.cart.map((c) =>
+              c.variant.variantID === item.variant.variantID
+                ? {
+                    ...c,
+                    variant: {
+                      ...c.variant,
+                      quantity: c.variant.quantity + item.variant.quantity,
+                    },
+                  }
+                : c
+            ),
           }
         }),
+
+      removeFromCart: (item) =>
+        set((state) => ({
+          cart: state.cart
+            .map((c) =>
+              c.variant.variantID === item.variant.variantID
+                ? { ...c, variant: { ...c.variant, quantity: c.variant.quantity - 1 } }
+                : c
+            )
+            .filter((c) => c.variant.quantity > 0),
+        })),
+
+      clearCart: () => set({ cart: [] }),
     }),
-    { name: "cart-storage" }
+    {
+      name: "cart-storage",
+      // keep the cart across reloads, but always reopen on the cart step
+      partialize: (state) => ({ cart: state.cart }),
+    }
   )
 )

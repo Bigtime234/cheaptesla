@@ -2,44 +2,49 @@
 import { ProductSchema } from "@/types/product-schema"
 import { createSafeActionClient } from "next-safe-action"
 import { db } from "@/server"
+import { auth } from "@/server/auth"
 import { eq } from "drizzle-orm"
 import { products } from "@/server/schema"
 import { revalidatePath } from "next/cache"
 
-const actionClient = createSafeActionClient();
+const actionClient = createSafeActionClient()
 
 export const createProduct = actionClient.schema(ProductSchema).action(
-  async ({ parsedInput: { description, price, title, id, category, itemType } }) => {
+  async ({ parsedInput: { description, price, title, trim, id, category } }) => {
+    // Server actions are public endpoints, so the admin check must live here.
+    const session = await auth()
+    if (session?.user?.role !== "admin") {
+      return { error: "You are not allowed to do this" }
+    }
+
     try {
       // EDIT MODE
       if (id) {
-        const currentProduct = await db.query.products.findFirst({
-          where: eq(products.id, id),
-        })
-        if (!currentProduct) return { error: "Product not found" }
-
-        const editedProduct = await db
+        const [edited] = await db
           .update(products)
-          .set({ description, price, title, category, itemType })
+          .set({ description, price, title, trim: trim ?? null, category })
           .where(eq(products.id, id))
           .returning()
 
+        if (!edited) return { error: "Product not found" }
+
         revalidatePath("/dashboard/products")
-        return { success: `Product ${editedProduct[0].title} has been edited` }
+        revalidatePath("/")
+        return { success: `Product ${edited.title} has been edited` }
       }
 
       // CREATE MODE
-      const newProduct = await db
+      const [created] = await db
         .insert(products)
-        .values({ description, price, title, category, itemType })
+        .values({ description, price, title, trim: trim ?? null, category })
         .returning()
 
       revalidatePath("/dashboard/products")
-      return { success: `Product ${newProduct[0].title} has been created` }
-
+      revalidatePath("/")
+      return { success: `Product ${created.title} has been created` }
     } catch (err) {
-      console.error("Server action error:", err)
-      return { error: "Failed to create product" }
+      console.error("createProduct failed:", err)
+      return { error: "Failed to save product" }
     }
   }
 )

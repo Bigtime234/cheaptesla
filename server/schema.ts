@@ -7,29 +7,32 @@ import {
   integer,
   pgEnum,
   serial,
-  varchar,
-  json,
   index,
-  real
+  uniqueIndex,
+  check,
+  numeric,
+  real,
 } from "drizzle-orm/pg-core"
 import { createId } from "@paralleldrive/cuid2"
-import { relations } from "drizzle-orm"
+import { relations, sql } from "drizzle-orm"
 import type { AdapterAccountType } from "next-auth/adapters"
+import { carCategories } from "../types/product-schema"
+
+/* ---------- Helpers ---------- */
+
+// Money is stored as numeric(14,2), never float. It is returned to the app
+// as a plain JS number, so existing code that does arithmetic keeps working.
+const money = (name: string) =>
+  numeric(name, { precision: 14, scale: 2, mode: "number" })
+
+/* ---------- Enums ---------- */
 
 export const RoleEnum = pgEnum("roles", ["user", "admin"])
 
-export const SportEnum = pgEnum("sport_category", [
-  "all",
-  "football",
-  "tennis",
-  "basketball",
-  "boxing",
-  "badminton",
-  "handball",
-  "baseball",
-])
+// Built from the same list the forms validate against (types/product-schema.ts)
+export const CategoryEnum = pgEnum("car_category", carCategories)
 
-export const ItemTypeEnum = pgEnum("item_type", ["apparel", "equipment", "footwear"])
+/* ---------- Auth (unchanged from N.S.A.) ---------- */
 
 export const users = pgTable("user", {
   id: text("id")
@@ -61,11 +64,9 @@ export const accounts = pgTable(
     id_token: text("id_token"),
     session_state: text("session_state"),
   },
-  (account) => ({
-    compoundKey: primaryKey({
-      columns: [account.provider, account.providerAccountId],
-    }),
-  })
+  (account) => [
+    primaryKey({ columns: [account.provider, account.providerAccountId] }),
+  ]
 )
 
 export const emailTokens = pgTable(
@@ -76,82 +77,101 @@ export const emailTokens = pgTable(
     expires: timestamp("expires", { mode: "date" }).notNull(),
     email: text("email").notNull(),
   },
-  (vt) => ({
-    compoundKey: primaryKey({ columns: [vt.id, vt.token] }),
-  })
+  (vt) => [primaryKey({ columns: [vt.id, vt.token] })]
 )
 
 export const passwordResetTokens = pgTable(
   "password_reset_tokens",
   {
-    id: text("id")
-      .notNull()
-      .$defaultFn(() => createId()),
+    id: text("id").notNull().$defaultFn(() => createId()),
     token: text("token").notNull(),
     expires: timestamp("expires", { mode: "date" }).notNull(),
     email: text("email").notNull(),
   },
-  (vt) => ({
-    compoundKey: primaryKey({ columns: [vt.id, vt.token] }),
-  })
+  (vt) => [primaryKey({ columns: [vt.id, vt.token] })]
 )
 
 export const twoFactorTokens = pgTable(
   "two_factor_tokens",
   {
-    id: text("id")
-      .notNull()
-      .$defaultFn(() => createId()),
+    id: text("id").notNull().$defaultFn(() => createId()),
     token: text("token").notNull(),
     expires: timestamp("expires", { mode: "date" }).notNull(),
     email: text("email").notNull(),
     userID: text("userID").references(() => users.id, { onDelete: "cascade" }),
   },
-  (vt) => ({
-    compoundKey: primaryKey({ columns: [vt.id, vt.token] }),
-  })
+  (vt) => [primaryKey({ columns: [vt.id, vt.token] })]
 )
 
-export const products = pgTable("products", {
-  id: serial("id").primaryKey(),
-  description: text("description").notNull(),
-  title: text("title").notNull(),
-  created: timestamp("created").defaultNow(),
-  price: real("price").notNull(),
-  category: SportEnum("category").default("all").notNull(),
-  itemType: ItemTypeEnum("itemType").default("apparel").notNull(),
-})
+/* ---------- Catalog: one product = one car trim ---------- */
 
-export const productVariants = pgTable("productVariants", {
-  id: serial("id").primaryKey(),
-  color: text("color").notNull(),
-  size: text("size"),
-  available: boolean("available").default(true).notNull(),
-  productType: text("productType").notNull(),
-  updated: timestamp("updated").defaultNow(),
-  productID: serial("productID")
-    .notNull()
-    .references(() => products.id, { onDelete: "cascade" }),
-})
+export const products = pgTable(
+  "products",
+  {
+    id: serial("id").primaryKey(),
+    title: text("title").notNull(), // "Model 3"
+    trim: text("trim"), // "Performance", "Premium AWD"
+    description: text("description").notNull(),
+    price: money("price").notNull(), // base price
+    category: CategoryEnum("category").default("all").notNull(),
+    created: timestamp("created").defaultNow(),
+  },
+  (t) => [
+    check("products_price_positive", sql`${t.price} > 0`),
+    index("products_category_idx").on(t.category),
+  ]
+)
 
-export const variantImages = pgTable("variantImages", {
-  id: serial("id").primaryKey(),
-  url: text("url").notNull(),
-  size: real("size").notNull(),
-  name: text("name").notNull(),
-  order: real("order").notNull(),
-  variantID: serial("variantID")
-    .notNull()
-    .references(() => productVariants.id, { onDelete: "cascade" }),
-})
+// One variant = one color of a car.
+//   productType = the color's display name ("Pearl White"); also the URL key
+//   color       = the swatch, as a hex code ("#e8e9eb")
+export const productVariants = pgTable(
+  "productVariants",
+  {
+    id: serial("id").primaryKey(),
+    productType: text("productType").notNull(),
+    color: text("color").notNull(),
+    priceAdjustment: money("priceAdjustment").default(0).notNull(),
+    available: boolean("available").default(true).notNull(),
+    updated: timestamp("updated").defaultNow(),
+    productID: integer("productID")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    index("productVariants_productIdx").on(t.productID),
+    // a car can't have two colors with the same name
+    uniqueIndex("productVariants_product_type_uq").on(t.productID, t.productType),
+    check("productVariants_adjustment_nonneg", sql`${t.priceAdjustment} >= 0`),
+  ]
+)
 
-export const variantTags = pgTable("variantTags", {
-  id: serial("id").primaryKey(),
-  tag: text("tag").notNull(),
-  variantID: serial("variantID")
-    .notNull()
-    .references(() => productVariants.id, { onDelete: "cascade" }),
-})
+export const variantImages = pgTable(
+  "variantImages",
+  {
+    id: serial("id").primaryKey(),
+    url: text("url").notNull(),
+    size: real("size").notNull(),
+    name: text("name").notNull(),
+    order: real("order").notNull(),
+    variantID: integer("variantID")
+      .notNull()
+      .references(() => productVariants.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("variantImages_variantIdx").on(t.variantID)]
+)
+
+export const variantTags = pgTable(
+  "variantTags",
+  {
+    id: serial("id").primaryKey(),
+    tag: text("tag").notNull(),
+    variantID: integer("variantID")
+      .notNull()
+      .references(() => productVariants.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("variantTags_variantIdx").on(t.variantID)]
+)
 
 export const reviews = pgTable(
   "reviews",
@@ -161,83 +181,80 @@ export const reviews = pgTable(
     userID: text("userID")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    productID: serial("productID")
+    productID: integer("productID")
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
     comment: text("comment"),
     created: timestamp("created").defaultNow(),
   },
+  (t) => [
+    index("reviews_productIdx").on(t.productID),
+    // one rating per user per car (addReview already updates in place)
+    uniqueIndex("reviews_user_product_uq").on(t.userID, t.productID),
+    check("reviews_rating_range", sql`${t.rating} >= 1 AND ${t.rating} <= 5`),
+  ]
 )
 
-export const orders = pgTable("orders", {
-  id: serial("id").primaryKey(),
-  userID: text("userID")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  total: real("total").notNull(),
-  status: text("status").notNull().default("pending"),
-  created: timestamp("created").defaultNow(),
-  receiptURL: text("receiptURL"),
-  paymentIntentID: text("paymentIntentID"),
-  paymentMethod: text("paymentMethod").default("PalmPay"),
-  customerName: text("customerName"),
-  customerEmail: text("customerEmail"),
-  customerPhone: text("customerPhone"),
-  customerWhatsapp: text("customerWhatsapp"),
-  shippingAddress: text("shippingAddress"),
-  shippingCity: text("shippingCity"),
-  shippingState: text("shippingState"),
-  shippingPostalCode: text("shippingPostalCode"),
-  dispatchLocation: text("dispatchLocation"),
-  dispatchFee: real("dispatchFee").default(0),
-  updatedAt: timestamp("updatedAt").defaultNow(),
-})
+/* ---------- Orders ---------- */
 
-export const customOrders = pgTable("custom_orders", {
-  id: serial("id").primaryKey(),
-  orderID: integer("order_id").references(() => orders.id).notNull(),
-  userID: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  size: varchar("size", { length: 50 }).notNull(),
-  layers: varchar("layers", { length: 50 }).notNull(),
-  flavour: varchar("flavour", { length: 50 }),
-  creamType: varchar("cream_type", { length: 100 }),
-  toppings: varchar("toppings", { length: 100 }),
-  addOns: json("add_ons").$type<string[]>(),
-  message: text("message"),
-  total: integer("total").notNull(),
-  fullName: varchar("full_name", { length: 255 }).notNull(),
-  email: varchar("email", { length: 255 }).notNull(),
-  phone: varchar("phone", { length: 20 }).notNull(),
-  whatsapp: varchar("whatsapp", { length: 20 }),
-  address: varchar("address", { length: 500 }).notNull(),
-  city: varchar("city", { length: 100 }).notNull(),
-  state: varchar("state", { length: 100 }).notNull(),
-  postalCode: varchar("postal_code", { length: 20 }).notNull(),
-  paymentMethod: varchar("payment_method", { length: 50 }).notNull(),
-  created: timestamp("created").defaultNow(),
-})
+export const orders = pgTable(
+  "orders",
+  {
+    id: serial("id").primaryKey(),
+    userID: text("userID")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    total: money("total").notNull(),
+    status: text("status").notNull().default("pending"),
+    created: timestamp("created").defaultNow(),
+    receiptURL: text("receiptURL"),
+    paymentIntentID: text("paymentIntentID"),
+    paymentMethod: text("paymentMethod").default("PalmPay"),
+    customerName: text("customerName"),
+    customerEmail: text("customerEmail"),
+    customerPhone: text("customerPhone"),
+    customerWhatsapp: text("customerWhatsapp"),
+    shippingAddress: text("shippingAddress"),
+    shippingCity: text("shippingCity"),
+    shippingState: text("shippingState"),
+    shippingPostalCode: text("shippingPostalCode"),
+    dispatchLocation: text("dispatchLocation"),
+    dispatchFee: money("dispatchFee").default(0),
+    updatedAt: timestamp("updatedAt").defaultNow(),
+  },
+  (t) => [
+    index("orders_userIdx").on(t.userID),
+    check("orders_total_nonneg", sql`${t.total} >= 0`),
+  ]
+)
 
-export const orderProduct = pgTable("orderProduct", {
-  id: serial("id").primaryKey(),
-  quantity: integer("quantity").notNull(),
-  productVariantID: integer("productVariantID")
-    .notNull()
-    .references(() => productVariants.id, { onDelete: "cascade" }),
-  productID: integer("productID")
-    .notNull()
-    .references(() => products.id, { onDelete: "cascade" }),
-  orderID: integer("orderID")
-    .notNull()
-    .references(() => orders.id, { onDelete: "cascade" }),
-  size: text("size"),
-  playerName: text("playerName"),
-  playerNumber: text("playerNumber"),
-}, (table) => ({
-  orderProductProductIdx: index("orderProduct_productIdx").on(table.productID),
-  orderProductOrderIdx: index("orderProduct_orderIdx").on(table.orderID),
-}))
+export const orderProduct = pgTable(
+  "orderProduct",
+  {
+    id: serial("id").primaryKey(),
+    quantity: integer("quantity").notNull().default(1),
+    unitPrice: money("unitPrice"), // price paid per car at purchase time
+    // restrict: a car or color that has been ordered can't be deleted,
+    // so order history stays intact. Hide it with available=false instead.
+    productVariantID: integer("productVariantID")
+      .notNull()
+      .references(() => productVariants.id, { onDelete: "restrict" }),
+    productID: integer("productID")
+      .notNull()
+      .references(() => products.id, { onDelete: "restrict" }),
+    orderID: integer("orderID")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    index("orderProduct_productIdx").on(t.productID),
+    index("orderProduct_orderIdx").on(t.orderID),
+    check("orderProduct_quantity_positive", sql`${t.quantity} > 0`),
+  ]
+)
 
-// Relations
+/* ---------- Relations ---------- */
+
 export const productRelations = relations(products, ({ many }) => ({
   productVariants: many(productVariants, { relationName: "productVariants" }),
   reviews: many(reviews, { relationName: "reviews" }),
@@ -288,7 +305,6 @@ export const reviewRelations = relations(reviews, ({ one }) => ({
 export const userRelations = relations(users, ({ many }) => ({
   reviews: many(reviews, { relationName: "user_reviews" }),
   orders: many(orders, { relationName: "user_orders" }),
-  customOrders: many(customOrders, { relationName: "user_custom_orders" }),
 }))
 
 export const ordersRelations = relations(orders, ({ one, many }) => ({
@@ -298,24 +314,6 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     relationName: "user_orders",
   }),
   orderProduct: many(orderProduct, { relationName: "orderProduct" }),
-  customOrder: one(customOrders, {
-    fields: [orders.id],
-    references: [customOrders.orderID],
-    relationName: "customOrder",
-  }),
-}))
-
-export const customOrdersRelations = relations(customOrders, ({ one }) => ({
-  order: one(orders, {
-    fields: [customOrders.orderID],
-    references: [orders.id],
-    relationName: "customOrder",
-  }),
-  user: one(users, {
-    fields: [customOrders.userID],
-    references: [users.id],
-    relationName: "user_custom_orders",
-  }),
 }))
 
 export const orderProductRelations = relations(orderProduct, ({ one }) => ({
@@ -335,3 +333,4 @@ export const orderProductRelations = relations(orderProduct, ({ one }) => ({
     relationName: "productVariants",
   }),
 }))
+

@@ -29,12 +29,23 @@ import { useRouter } from "next/navigation"
 
 type ProductColumn = {
   title: string
+  trim: string | null
+  category: string
   price: number
   image: string
   variants: VariantsWithImagesTags[]
   id: number
-  itemType: "apparel" | "equipment" | "footwear"
 }
+
+const categoryLabels: Record<string, string> = {
+  all: "",
+  sedan: "Sedan",
+  suv: "SUV",
+  truck: "Truck",
+}
+
+const formatNaira = (n: number) =>
+  new Intl.NumberFormat("en-NG", { currency: "NGN", style: "currency" }).format(n)
 
 // Type for the action result
 type ActionResult = {
@@ -62,14 +73,14 @@ const ActionCell = ({ row }: { row: Row<ProductColumn> }) => {
       }
     },
     onExecute: () => {
-      toast.loading("Deleting Product...", {
+      toast.loading("Deleting car...", {
         id: "delete-product", // Give the toast an ID so we can dismiss it later
       })
     },
     onError: (error) => {
       // Dismiss the loading toast
       toast.dismiss("delete-product")
-      toast.error("Failed to delete product")
+      toast.error("Failed to delete car")
       console.error("Delete error:", error)
     },
   })
@@ -81,7 +92,7 @@ const ActionCell = ({ row }: { row: Row<ProductColumn> }) => {
       execute({ id: product.id })
     } catch (error) {
       toast.dismiss("delete-product")
-      toast.error("Failed to delete product")
+      toast.error("Failed to delete car")
       console.error("Delete error:", error)
     }
   }
@@ -96,7 +107,7 @@ const ActionCell = ({ row }: { row: Row<ProductColumn> }) => {
       <DropdownMenuContent>
         <DropdownMenuItem className="dark:focus:bg-primary focus:bg-primary/50 cursor-pointer">
           <Link href={`/dashboard/add-product?id=${product.id}`}>
-            Edit Product
+            Edit Car
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -104,7 +115,7 @@ const ActionCell = ({ row }: { row: Row<ProductColumn> }) => {
           className="dark:focus:bg-destructive focus:bg-destructive/50 cursor-pointer"
           disabled={status === "executing"} // Disable button while deleting
         >
-          {status === "executing" ? "Deleting..." : "Delete Product"}
+          {status === "executing" ? "Deleting..." : "Delete Car"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -118,24 +129,29 @@ export const columns: ColumnDef<ProductColumn>[] = [
   },
   {
     accessorKey: "title",
-    header: "Title",
+    header: "Car",
+    cell: ({ row }) => {
+      const { title, trim, category } = row.original
+      const label = [trim, categoryLabels[category]].filter(Boolean).join(" · ")
+      return (
+        <div>
+          <div className="font-medium">{title}</div>
+          {label && <div className="text-xs text-muted-foreground">{label}</div>}
+        </div>
+      )
+    },
   },
   {
     accessorKey: "variants",
     header: "Variants",
     cell: ({ row }) => {
       const variants = row.getValue("variants") as VariantsWithImagesTags[]
-      
-      // Debug log to see what data we're getting
-      console.log("Variants data for product", row.original.id, ":", variants)
-      
-      // More robust safety check for variants
-      const hasVariants = variants && Array.isArray(variants) && variants.length > 0
-      
+      const hasVariants = Array.isArray(variants) && variants.length > 0
+
       return (
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center">
           {hasVariants ? (
-            variants.map((variant: VariantsWithImagesTags) => (
+            variants.map((variant) => (
               <div key={variant.id}>
                 <TooltipProvider>
                   <Tooltip>
@@ -144,31 +160,24 @@ export const columns: ColumnDef<ProductColumn>[] = [
                         productID={variant.productID}
                         variant={variant}
                         editMode={true}
-                        itemType={row.original.itemType}
                       >
-                        {variant.size ? (
-                          <div
-                            className={`w-8 h-6 rounded border flex items-center justify-center text-[0.6rem] font-bold cursor-pointer transition-colors ${
-                              variant.available
-                                ? "border-gray-300 hover:border-gray-500 text-gray-700"
-                                : "border-red-200 bg-red-50 text-red-400"
-                            }`}
-                          >
-                            {variant.size}
-                          </div>
-                        ) : (
-                          <div
-                            className="w-5 h-5 rounded-full border border-gray-300 cursor-pointer hover:border-gray-500 transition-colors"
-                            style={{ background: variant.color || '#000000' }}
-                          />
-                        )}
+                        <div
+                          className={`w-6 h-6 rounded-full border cursor-pointer transition-all hover:scale-110 ${
+                            variant.available
+                              ? "border-gray-300"
+                              : "border-red-300 opacity-40"
+                          }`}
+                          style={{ background: variant.color || "#000000" }}
+                        />
                       </ProductVariant>
                     </TooltipTrigger>
                     <TooltipContent>
                       <p>
-                        {variant.size
-                          ? `Size ${variant.size} — ${variant.available ? "Available" : "Out of Stock"}`
-                          : variant.productType || 'Unknown Type'}
+                        {variant.productType}
+                        {variant.priceAdjustment > 0
+                          ? ` · +${formatNaira(variant.priceAdjustment)}`
+                          : ""}
+                        {variant.available ? "" : " · hidden"}
                       </p>
                     </TooltipContent>
                   </Tooltip>
@@ -176,25 +185,21 @@ export const columns: ColumnDef<ProductColumn>[] = [
               </div>
             ))
           ) : (
-            <div className="text-gray-500 text-xs">No variants</div>
+            <div className="text-gray-500 text-xs">No colors yet</div>
           )}
-          
-          {/* Add New Variant Button - Always show */}
+
+          {/* Add a new color */}
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
-                <ProductVariant
-                  productID={row.original.id}
-                  editMode={false}
-                  itemType={row.original.itemType}
-                >
+                <ProductVariant productID={row.original.id} editMode={false}>
                   <div className="cursor-pointer inline-flex items-center justify-center">
                     <PlusCircle className="h-5 w-5 text-gray-500 hover:text-gray-700 transition-colors" />
                   </div>
                 </ProductVariant>
               </TooltipTrigger>
               <TooltipContent>
-                <p>Create a new product variant</p>
+                <p>Add a color</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -204,14 +209,11 @@ export const columns: ColumnDef<ProductColumn>[] = [
   },
   {
     accessorKey: "price",
-    header: "Price",
+    header: "Base price",
     cell: ({ row }) => {
       const priceValue = row.getValue("price")
       const price = typeof priceValue === 'string' ? parseFloat(priceValue) : (priceValue as number)
-      const formatted = new Intl.NumberFormat("en-US", {
-        currency: "NGN",
-        style: "currency",
-      }).format(isNaN(price) ? 0 : price)
+      const formatted = formatNaira(isNaN(price) ? 0 : price)
       return <div className="font-medium text-xs">{formatted}</div>
     },
   },

@@ -57,3 +57,21 @@ export type TotalOrders = InferResultType<
     productVariants: { with: { variantImages: true } }
   }
 >
+// Simple shapes the storefront (home page) components use.
+// app/page.tsx builds them from the database.
+export type CarColor = {
+  id: number // the color's id; the product page is addressed by it
+  name: string // "Pearl White"
+  hex: string // swatch, "#e8e9eb"
+  extra: number // extra cost for this color (0 = included)
+  images: string[] // photos; the first is the main shot
+}
+
+export type CarCard = {
+  id: number
+  title: string // "Model 3"
+  trim: string | null // "Performance"
+  category: string // "sedan" | "suv" | "truck" | "all"
+  price: number // base price
+  colors: CarColor[] // available colors with photos; never empty
+}

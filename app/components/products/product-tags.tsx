@@ -3,17 +3,14 @@
 import { useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useTransition, useRef, useEffect } from "react"
 import { Search, X } from "lucide-react"
+import { motion } from "motion/react"
 import { cn } from "@/lib/utils"
 
-const sports = [
+const bodyTypes = [
   { label: "All", value: "" },
-  { label: "Football", value: "football" },
-  { label: "Basketball", value: "basketball" },
-  { label: "Tennis", value: "tennis" },
-  { label: "Boxing", value: "boxing" },
-  { label: "Badminton", value: "badminton" },
-  { label: "Handball", value: "handball" },
-  { label: "Baseball", value: "baseball" },
+  { label: "Sedan", value: "sedan" },
+  { label: "SUV", value: "suv" },
+  { label: "Truck", value: "truck" },
 ]
 
 export default function ProductTags() {
@@ -23,60 +20,28 @@ export default function ProductTags() {
   const search = params?.get("search") || ""
   const [isPending, startTransition] = useTransition()
   const inputRef = useRef<HTMLInputElement>(null)
-  const sectionRef = useRef<HTMLElement>(null)
-  const headingRef = useRef<HTMLDivElement>(null)
-  const filtersRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const init = async () => {
-      const { gsap } = await import("gsap")
-      const { ScrollTrigger } = await import("gsap/ScrollTrigger")
-      gsap.registerPlugin(ScrollTrigger)
-
-      gsap.set(headingRef.current, { y: 40, opacity: 0 })
-      gsap.set(filtersRef.current, { y: 30, opacity: 0 })
-
-      gsap.to(headingRef.current, {
-        y: 0,
-        opacity: 1,
-        duration: 1,
-        ease: "power3.out",
-        scrollTrigger: { trigger: sectionRef.current, start: "top 80%" },
-      })
-
-      gsap.to(filtersRef.current, {
-        y: 0,
-        opacity: 1,
-        duration: 0.9,
-        delay: 0.15,
-        ease: "power3.out",
-        scrollTrigger: { trigger: sectionRef.current, start: "top 80%" },
-      })
-    }
-    init()
-  }, [])
 
   const updateURL = useCallback(
     (newCategory: string, newSearch: string) => {
       const query = new URLSearchParams()
       if (newCategory) query.set("category", newCategory)
       if (newSearch) query.set("search", newSearch)
+      const qs = query.toString()
       startTransition(() => {
-        router.replace(`/?${query.toString()}`, { scroll: false })
+        router.replace(qs ? `/?${qs}#shop` : "/#shop", { scroll: false })
       })
     },
     [router]
   )
 
-  // Debounce search — only fires the server request 400ms after the user
-  // stops typing, instead of on every single keystroke
+  // Debounce search: only update the URL 400ms after the person stops typing
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const handleSearch = useCallback(
     (value: string) => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
       debounceRef.current = setTimeout(() => {
-        updateURL(category, value)
+        updateURL(category, value.trim())
       }, 400)
     },
     [category, updateURL]
@@ -88,123 +53,97 @@ export default function ProductTags() {
     }
   }, [])
 
-  const handleFilter = (value: string) => {
-    // Filter clicks stay instant — no debounce needed, it's a single deliberate action
-    updateURL(value, search)
-  }
+  const handleFilter = (value: string) => updateURL(value, search)
 
-  const clearSearch = () => {
+  const clearAll = () => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
     if (inputRef.current) inputRef.current.value = ""
-    updateURL(category, "")
+    router.replace("/#shop", { scroll: false })
   }
 
   return (
-    <section ref={sectionRef} className="w-full bg-white border-t border-black/10">
-      <div className="max-w-screen-2xl mx-auto px-6 md:px-10 py-16 md:py-20">
-
-        {/* Shop section heading */}
-        <div ref={headingRef} className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6" style={{ opacity: 1 }}>
+    <section
+      id="shop"
+      aria-label="Browse all models"
+      className="w-full scroll-mt-16 bg-white"
+    >
+      <motion.div
+        initial={{ opacity: 0, y: 32 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: "-80px" }}
+        transition={{ duration: 0.9, ease: [0.32, 0.72, 0, 1] }}
+        className="mx-auto max-w-screen-2xl px-6 py-16 md:px-10 md:py-24"
+      >
+        <div className="mb-10 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div>
-            <p className="text-black/40 font-semibold uppercase mb-3 tracking-[0.45em] text-xs">
-              Browse Collection
+            <p className="mb-3 text-xs font-medium uppercase tracking-[0.4em] text-[#5C5E62]">
+              Browse
             </p>
-            <h2 className="text-5xl md:text-6xl font-black uppercase text-black leading-none">
-              Shop<br />
-              <span className="text-black/20">All.</span>
+            <h2 className="text-5xl font-medium leading-none tracking-[-0.035em] text-[#171A20] md:text-7xl">
+              All models
             </h2>
           </div>
 
-          {/* Search bar */}
           <div className="relative w-full md:max-w-sm">
             <Search
-              size={13}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-black/30"
+              size={15}
+              aria-hidden
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#5C5E62]"
             />
             <input
               ref={inputRef}
-              type="text"
+              type="search"
+              aria-label="Search models or colors"
               defaultValue={search}
               onChange={(e) => handleSearch(e.target.value)}
-              placeholder="Search products..."
-              className="w-full pl-10 pr-10 py-3.5 border border-black/20 bg-white text-black font-semibold text-sm tracking-wide placeholder:text-black/30 placeholder:font-normal focus:outline-none focus:border-black transition-colors duration-200"
+              placeholder="Search models or colors"
+              className="w-full rounded-md border border-black/15 bg-white py-3 pl-10 pr-10 text-sm text-[#171A20] transition-colors placeholder:text-[#5C5E62]/70 focus:border-[#171A20] focus:outline-none"
             />
-            {search && (
-              <button
-                onClick={clearSearch}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-black/30 hover:text-black transition-colors"
-              >
-                <X size={13} />
-              </button>
-            )}
             {isPending && (
               <div className="absolute right-4 top-1/2 -translate-y-1/2">
-                <div className="w-3 h-3 border border-black/20 border-t-black rounded-full animate-spin" />
+                <div className="h-3 w-3 animate-spin rounded-full border border-black/20 border-t-black" />
               </div>
             )}
           </div>
         </div>
 
-        {/* Sport filter buttons */}
-        <div ref={filtersRef} className="flex items-center gap-3 flex-wrap" style={{ opacity: 1 }}>
-          {sports.map((sport) => (
-            <button
-              key={sport.value}
-              onClick={() => handleFilter(sport.value)}
-              className={cn(
-                "px-5 py-2.5 border font-bold uppercase transition-all duration-300",
-                "text-[0.6rem] tracking-[0.3em]",
-                category === sport.value || (!category && sport.value === "")
-                  ? "bg-black text-white border-black"
-                  : "bg-white text-black/50 border-black/15 hover:border-black hover:text-black hover:bg-black/5"
-              )}
-            >
-              {sport.label}
-            </button>
-          ))}
+        <div
+          role="group"
+          aria-label="Body type"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {bodyTypes.map((type) => {
+            const active = category === type.value
+            return (
+              <button
+                key={type.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleFilter(type.value)}
+                className={cn(
+                  "rounded-full border px-5 py-2 text-[13px] font-medium transition-colors duration-300",
+                  active
+                    ? "border-[#171A20] bg-[#171A20] text-white"
+                    : "border-black/15 bg-white text-[#393C41] hover:border-[#171A20]"
+                )}
+              >
+                {type.label}
+              </button>
+            )
+          })}
 
-          {/* Clear all */}
           {(category || search) && (
             <button
-              onClick={() => {
-                if (inputRef.current) inputRef.current.value = ""
-                router.replace("/", { scroll: false })
-              }}
-              className="ml-auto flex items-center gap-2 text-black/40 hover:text-black transition-colors duration-200 uppercase font-bold tracking-[0.2em]"
-              style={{ fontSize: "0.6rem" }}
+              type="button"
+              onClick={clearAll}
+              className="ml-auto flex items-center gap-1.5 text-[13px] font-medium text-[#5C5E62] transition-colors hover:text-[#171A20]"
             >
-              <X size={11} />
+              <X size={13} />
               Clear all
             </button>
           )}
         </div>
-
-        {/* Active filters display */}
-        {(category || search) && (
-          <div className="mt-6 flex items-center gap-3 flex-wrap">
-            {category && (
-              <div className="flex items-center gap-2 border border-black/10 px-3 py-1.5">
-                <span className="text-black/50 uppercase font-bold tracking-[0.2em]" style={{ fontSize: "0.55rem" }}>
-                  Category:
-                </span>
-                <span className="text-black font-black uppercase tracking-[0.2em]" style={{ fontSize: "0.55rem" }}>
-                  {category}
-                </span>
-              </div>
-            )}
-            {search && (
-              <div className="flex items-center gap-2 border border-black/10 px-3 py-1.5">
-                <span className="text-black/50 uppercase font-bold tracking-[0.2em]" style={{ fontSize: "0.55rem" }}>
-                  Search:
-                </span>
-                <span className="text-black font-black uppercase tracking-[0.2em]" style={{ fontSize: "0.55rem" }}>
-                  "{search}"
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      </motion.div>
     </section>
   )
 }

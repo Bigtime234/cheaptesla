@@ -1,30 +1,37 @@
-import { MessageCircle } from "lucide-react"
+"use client"
 
-// TODO: replace with NSA's real WhatsApp number (digits only, country code, no leading zero)
-const WHATSAPP_NUMBER = "2348000000000"
-const WHATSAPP_MESSAGE = encodeURIComponent(
-  "Hi NSA, I have a question about an order."
-)
-const WHATSAPP_HREF = `https://wa.me/${WHATSAPP_NUMBER}?text=${WHATSAPP_MESSAGE}`
+import { MotionConfig, motion } from "motion/react"
+import { Send } from "lucide-react"
 
-export default function WhatsappFloat() {
+const TELEGRAM_HREF = "https://t.me/iloveelonlife"
+
+export default function TelegramFloat() {
   return (
-    <a
-      href={WHATSAPP_HREF}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label="Chat with NSA support on WhatsApp"
-      className="group fixed bottom-6 right-6 z-50 flex items-center"
-    >
-      <span className="hidden sm:block mr-3 whitespace-nowrap bg-black text-white text-xs font-semibold uppercase tracking-[0.15em] px-4 py-2 opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300 pointer-events-none">
-        Customer Support
-      </span>
+    <MotionConfig reducedMotion="user">
+      <motion.a
+        href={TELEGRAM_HREF}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Chat with support on Telegram"
+        initial={{ opacity: 0, scale: 0.8, y: 16 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ delay: 1.2, duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
+        className="group fixed bottom-5 right-5 z-50 flex items-center outline-none md:bottom-6 md:right-6"
+      >
+        {/* Label slides out on hover or keyboard focus (desktop) */}
+        <span className="pointer-events-none mr-3 hidden translate-x-2 whitespace-nowrap rounded-full bg-white/90 px-4 py-2 text-[13px] font-medium text-[#171A20] opacity-0 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.35)] ring-1 ring-black/5 backdrop-blur-xl transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 sm:block">
+          Chat with support
+        </span>
 
-      <span className="absolute inset-0 rounded-full bg-black opacity-20 animate-ping" />
-
-      <span className="relative flex items-center justify-center h-14 w-14 rounded-full bg-black text-white shadow-lg shadow-black/25 transition-transform duration-300 group-hover:scale-105">
-        <MessageCircle size={24} strokeWidth={2} />
-      </span>
-    </a>
+        {/* Button */}
+        <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[#363a42] to-[#0c0d10] text-white shadow-[0_10px_30px_-6px_rgba(0,0,0,0.5)] ring-1 ring-white/25 transition-all duration-300 group-hover:scale-105 group-hover:ring-white/60 group-focus-visible:ring-2 group-focus-visible:ring-[#3E6AE1]">
+          <Send
+            size={22}
+            strokeWidth={1.75}
+            className="-translate-x-px translate-y-px transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+          />
+        </span>
+      </motion.a>
+    </MotionConfig>
   )
 }
