@@ -1,41 +1,41 @@
 "use client"
-import { useRouter, useSearchParams } from "next/navigation"
-import { cn } from "@/lib/utils"
 
+import { cn } from "@/lib/utils"
+import formatPrice from "@/lib/format-price"
+
+/**
+ * One paint-color swatch. The parent owns which color is selected, so picking
+ * a color changes the page instantly instead of loading a new one.
+ */
 export default function ProductPick({
-  id,
-  color,
-  productType,
-  title,
-  price,
-  productID,
-  image,
+  name,
+  hex,
+  extra,
+  selected,
+  tabIndex,
+  onSelect,
 }: {
-  id: number
-  color: string
-  productType: string
-  title: string
-  price: number
-  productID: number
-  image: string
+  name: string
+  hex: string
+  extra: number // 0 = included
+  selected: boolean
+  tabIndex?: number
+  onSelect: () => void
 }) {
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const selectedColor = searchParams.get("type")
-  
   return (
-    <div
-      style={{ background: color }}
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      aria-label={`${name}${extra > 0 ? `, plus ${formatPrice(extra)}` : ""}`}
+      title={name}
+      tabIndex={tabIndex}
+      onClick={onSelect}
+      style={{ background: hex }}
       className={cn(
-        "w-8 h-8 rounded-full cursor-pointer transition-all duration-300 ease-in-out hover:opacity-75",
-        selectedColor === productType ? "opacity-100" : "opacity-50"
+        "h-9 w-9 rounded-full border border-white/30 transition-transform duration-200 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3E6AE1]",
+        selected && "ring-2 ring-white ring-offset-2 ring-offset-[#0B0B0D]"
       )}
-      onClick={() => {
-        // ✅ Navigate to the correct route with optional type parameter
-        if (selectedColor !== productType) {
-          router.push(`/products/${id}?type=${productType}`, { scroll: false })
-        }
-      }}
-    ></div>
+    />
   )
 }

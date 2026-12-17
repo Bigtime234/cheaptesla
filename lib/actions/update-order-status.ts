@@ -7,8 +7,9 @@ import { eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { Resend } from "resend"
 import { getDispatchLabel } from "@/lib/dispatch-fees"
+import formatPrice from "@/lib/format-price"
 
-const BRAND = process.env.BRAND_NAME ?? "JUBEL"
+const BRAND = process.env.BRAND_NAME ?? "CHEAP TESLA"
 
 type OrderStatus = "pending" | "processing" | "succeeded" | "completed" | "cancelled"
 const STATUSES: OrderStatus[] = ["pending", "processing", "succeeded", "completed", "cancelled"]
@@ -21,9 +22,6 @@ const esc = (s: unknown) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;")
-
-const naira = (n: number) =>
-  "₦" + n.toLocaleString("en-NG", { maximumFractionDigits: 2 })
 
 const loadOrder = (id: number) =>
   db.query.orders.findFirst({
@@ -111,7 +109,7 @@ async function sendPaymentConfirmation(order: LoadedOrder) {
           <div style="font-size:14px;font-weight:700;color:#000;">${esc(name)}</div>
           <div style="font-size:12px;color:#888;padding-top:3px;">${esc(item.productVariants.productType)} &nbsp;·&nbsp; Qty ${item.quantity}</div>
         </td>
-        <td align="right" style="padding:14px 0;border-bottom:1px solid #ececec;font-size:14px;font-weight:700;white-space:nowrap;">${naira(unit * item.quantity)}</td>
+        <td align="right" style="padding:14px 0;border-bottom:1px solid #ececec;font-size:14px;font-weight:700;white-space:nowrap;">${formatPrice(unit * item.quantity)}</td>
       </tr>`
     })
     .join("")
@@ -129,12 +127,12 @@ async function sendPaymentConfirmation(order: LoadedOrder) {
   <tr><td style="padding:20px 40px 0;"><table width="100%" cellpadding="0" cellspacing="0">${rows}</table></td></tr>
   <tr><td style="padding:16px 40px 0;"><table width="100%" cellpadding="0" cellspacing="0" style="background:#000;"><tr>
     <td style="padding:14px 16px;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#fff;">Total paid</td>
-    <td align="right" style="padding:14px 16px;font-size:18px;font-weight:900;color:#fff;">${naira(order.total)}</td>
+    <td align="right" style="padding:14px 16px;font-size:18px;font-weight:900;color:#fff;">${formatPrice(order.total)}</td>
   </tr></table></td></tr>
   <tr><td style="padding:24px 40px 0;font-size:13px;color:#333;line-height:1.8;">
     <strong>Delivery to</strong><br>
     ${esc(order.shippingAddress)}, ${esc(order.shippingCity)}, ${esc(order.shippingState)} ${esc(order.shippingPostalCode)}<br>
-    ${esc(getDispatchLabel(order.dispatchLocation ?? ""))}${dispatchFee ? ` (delivery ${naira(dispatchFee)})` : ""}
+    ${esc(getDispatchLabel(order.dispatchLocation ?? ""))}${dispatchFee ? ` (delivery ${formatPrice(dispatchFee)})` : ""}
   </td></tr>
   <tr><td style="padding:28px 40px;font-size:11px;color:#bbb;text-align:center;">${esc(BRAND)}</td></tr>
 </table></td></tr></table></body></html>`

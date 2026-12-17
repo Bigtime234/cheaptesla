@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/tooltip"
 import { ProductVariant } from "./product-variant"
 import { useRouter } from "next/navigation"
+import formatPrice from "@/lib/format-price"
 
 type ProductColumn = {
   title: string
@@ -43,9 +44,6 @@ const categoryLabels: Record<string, string> = {
   suv: "SUV",
   truck: "Truck",
 }
-
-const formatNaira = (n: number) =>
-  new Intl.NumberFormat("en-NG", { currency: "NGN", style: "currency" }).format(n)
 
 // Type for the action result
 type ActionResult = {
@@ -175,7 +173,7 @@ export const columns: ColumnDef<ProductColumn>[] = [
                       <p>
                         {variant.productType}
                         {variant.priceAdjustment > 0
-                          ? ` · +${formatNaira(variant.priceAdjustment)}`
+                          ? ` · +${formatPrice(variant.priceAdjustment)}`
                           : ""}
                         {variant.available ? "" : " · hidden"}
                       </p>
@@ -213,7 +211,7 @@ export const columns: ColumnDef<ProductColumn>[] = [
     cell: ({ row }) => {
       const priceValue = row.getValue("price")
       const price = typeof priceValue === 'string' ? parseFloat(priceValue) : (priceValue as number)
-      const formatted = formatNaira(isNaN(price) ? 0 : price)
+      const formatted = formatPrice(isNaN(price) ? 0 : price)
       return <div className="font-medium text-xs">{formatted}</div>
     },
   },

@@ -15,6 +15,7 @@ import {
   TableHead,
 } from "@/components/ui/table"
 import { TotalOrders } from "@/lib/infer-types"
+import formatPrice from "@/lib/format-price"
 import Image from "next/image"
 import placeholderUser  from "@/public/placeholder-user.jpg"
 import placeholderProduct from "@/public/placeholder-product.png"
@@ -67,7 +68,7 @@ export default function Sales({ totalOrders }: { totalOrders: TotalOrders[] }) {
                   )}
                 </TableCell>
                 <TableCell>{product.title}</TableCell>
-                <TableCell>₦{product.price}</TableCell>
+                <TableCell>{formatPrice(product.price)}</TableCell>
                 <TableCell>{quantity}</TableCell>
                 <TableCell>
                   {productVariants?.variantImages?.[0]?.url ? (

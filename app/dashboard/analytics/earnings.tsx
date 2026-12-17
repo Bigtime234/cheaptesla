@@ -10,8 +10,18 @@ import {
 } from "@/components/ui/card"
 import { TotalOrders } from "@/lib/infer-types"
 import { cn } from "@/lib/utils"
+import formatPrice from "@/lib/format-price"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useMemo } from "react"
+
+// Short dollar amounts for the chart axis: $1.2K, $54K, $1.5M
+const formatTick = (n: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n)
 import {
   Bar,
   BarChart,
@@ -198,7 +208,7 @@ export default function Earnings({
                 Revenue:
               </span>
               <span className="text-sm font-bold text-primary">
-                ₦{Number(revenue).toLocaleString()}
+                {formatPrice(Number(revenue))}
               </span>
             </div>
             <div className="flex justify-between items-center">
@@ -231,7 +241,7 @@ export default function Earnings({
   return (
     <Card className="flex-1 shrink-0 h-full">
       <CardHeader>
-        <CardTitle>Your Revenue: ₦{totalRevenue.toLocaleString()}</CardTitle>
+        <CardTitle>Your Revenue: {formatPrice(totalRevenue)}</CardTitle>
        
         <div className="flex flex-wrap items-center gap-2 pb-4">
           <Badge
@@ -280,7 +290,7 @@ export default function Earnings({
               />
               <YAxis 
                 tick={{ fill: '#71717a' }}
-                tickFormatter={(value) => `₦${value.toLocaleString()}`}
+                tickFormatter={(value) => formatTick(Number(value))}
               />
               <Tooltip
                 content={CustomTooltip}
@@ -303,7 +313,7 @@ export default function Earnings({
                 Recent orders: {filter === "week" ? weeklyOrderCount : monthlyOrderCount}
               </p>
               <p className="text-sm mt-1">
-                Total Revenue: ₦{totalRevenue.toLocaleString()}
+                Total Revenue: {formatPrice(totalRevenue)}
               </p>
             </div>
           </div>

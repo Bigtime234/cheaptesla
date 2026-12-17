@@ -32,7 +32,7 @@ import { deleteVariant } from "@/lib/actions/delete-variant"
 import { toast } from "sonner"
 import { forwardRef, useEffect, useState, useCallback } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
-import { TbCurrencyNaira } from "react-icons/tb"
+import { TbCurrencyDollar } from "react-icons/tb"
 
 type VariantProps = {
   children: React.ReactNode
@@ -228,7 +228,7 @@ export const ProductVariant = forwardRef<HTMLDivElement, VariantProps>(
                     <FormLabel>Extra cost for this color</FormLabel>
                     <FormControl>
                       <div className="flex items-center gap-2">
-                        <TbCurrencyNaira
+                        <TbCurrencyDollar
                           size={36}
                           className="p-2 bg-muted rounded-md"
                         />

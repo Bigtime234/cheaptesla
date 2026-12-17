@@ -32,7 +32,7 @@ const customerInfoSchema = z.object({
 export const createOrderSchema = z.object({
   products: z.array(orderItemSchema).min(1, "Your cart is empty").max(10),
   customerInfo: customerInfoSchema,
-  paymentMethod: z.enum(["palmpay"]),
+  paymentMethod: z.enum(["bitcoin"]),
   dispatchLocation: z
     .string()
     .min(1, "Delivery location is required")

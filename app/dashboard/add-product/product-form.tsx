@@ -34,7 +34,7 @@ import { createProduct } from "@/lib/actions/create-product"
 import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { getProduct } from "@/lib/actions/get-products"
-import { TbCurrencyNaira } from "react-icons/tb"
+import { TbCurrencyDollar } from "react-icons/tb"
 import { useEffect } from "react"
 
 const categoryLabels: Record<(typeof carCategories)[number], string> = {
@@ -194,7 +194,7 @@ export default function ProductForm() {
                   <FormLabel>Base price</FormLabel>
                   <FormControl>
                     <div className="flex items-center gap-2">
-                      <TbCurrencyNaira
+                      <TbCurrencyDollar
                         size={36}
                         className="p-2 bg-muted rounded-md"
                       />
@@ -203,7 +203,7 @@ export default function ProductForm() {
                         value={field.value || ""}
                         type="number"
                         inputMode="decimal"
-                        placeholder="Price in Naira"
+                        placeholder="Price in USD"
                         step="0.01"
                         min={0}
                         onChange={(e) =>

@@ -1,7 +1,17 @@
 "use client"
 
 import { useState } from "react"
-import { Package, User, Phone, MessageCircle, MapPin, Copy, Check } from "lucide-react"
+import {
+  Package,
+  User,
+  Phone,
+  MessageCircle,
+  MapPin,
+  Copy,
+  Check,
+  Bitcoin,
+  ShieldAlert,
+} from "lucide-react"
 import Image from "next/image"
 import { useCartStore } from "@/lib/client-store"
 import { createOrder } from "@/lib/actions/create-order"
@@ -28,6 +38,23 @@ const inputClass =
 const labelClass =
   "block text-black/50 font-bold uppercase tracking-[0.25em] mb-2"
 
+const BTC_ADDRESS = "bc1qe9nrt4jvqvhmr7g4xk2n3fuxt7auh84clr8ele"
+
+/** Pull the first human-readable message out of the server's validation errors. */
+function firstValidationMessage(errors: unknown): string | undefined {
+  if (!errors || typeof errors !== "object") return undefined
+  const e = errors as Record<string, unknown>
+  if (Array.isArray(e._errors) && typeof e._errors[0] === "string") {
+    return e._errors[0]
+  }
+  for (const [key, value] of Object.entries(e)) {
+    if (key === "_errors") continue
+    const found = firstValidationMessage(value)
+    if (found) return found
+  }
+  return undefined
+}
+
 export default function Payment() {
   const { cart, clearCart, setCheckoutProgress, dispatchLocation, dispatchFee } =
     useCartStore()
@@ -40,12 +67,9 @@ export default function Payment() {
     city: "",
     state: "",
     postalCode: "",
-    paymentMethod: "palmpay",
+    paymentMethod: "bitcoin",
   })
   const [copied, setCopied] = useState(false)
-
-  const accountNumber = "8125966950"
-  const accountName = "JOHNSON OLASILE NATHANIEL"
 
   const itemsTotal = cart.reduce((sum, item) => {
     return sum + item.price * item.variant.quantity
@@ -55,14 +79,24 @@ export default function Payment() {
 
   const { execute, status } = useAction(createOrder, {
     onSuccess: ({ data }) => {
-      if ((data as { success?: boolean })?.success) {
+      if (data?.success) {
         clearCart()
         toast.success("Order placed successfully!")
         setCheckoutProgress("confirmation-page")
+        return
       }
+      // The server understood the order but could not accept it
+      // (for example, a color that is no longer available)
+      toast.error(
+        data?.error ?? "We couldn't place your order. Please try again."
+      )
     },
     onError: ({ error }) => {
-      toast.error(error.serverError || "Failed to create order")
+      toast.error(
+        error.serverError ??
+          firstValidationMessage(error.validationErrors) ??
+          "Failed to create order"
+      )
     },
   })
 
@@ -94,20 +128,13 @@ export default function Payment() {
       return
     }
 
+    // Only say WHAT is being ordered. The server works out every price, the
+    // delivery fee, the total and the status itself.
     execute({
       products: cart.map((item) => ({
-        productID: item.id,
         variantID: item.variant.variantID,
         quantity: item.variant.quantity,
-        name: item.name,
-        price: item.price,
-        image: item.image,
-        size: item.size,
-        playerName: item.playerName,
-        playerNumber: item.playerNumber,
       })),
-      status: "pending",
-      total,
       customerInfo: {
         fullName: formData.fullName,
         email: formData.email,
@@ -118,16 +145,28 @@ export default function Payment() {
         state: formData.state,
         postalCode: formData.postalCode,
       },
-      paymentMethod: formData.paymentMethod,
+      paymentMethod: "bitcoin",
       dispatchLocation,
-      dispatchFee,
     })
   }
 
-  const copyAccountNumber = () => {
-    navigator.clipboard.writeText(accountNumber)
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(BTC_ADDRESS)
+    } catch {
+      // Fallback for older browsers / non-secure contexts
+      const el = document.createElement("textarea")
+      el.value = BTC_ADDRESS
+      el.style.position = "fixed"
+      el.style.opacity = "0"
+      document.body.appendChild(el)
+      el.select()
+      document.execCommand("copy")
+      document.body.removeChild(el)
+    }
     setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    toast.success("Bitcoin address copied")
+    setTimeout(() => setCopied(false), 2500)
   }
 
   if (cart.length === 0) {
@@ -179,7 +218,6 @@ export default function Payment() {
             </div>
           ))}
 
-          {/* Subtotal */}
           <div className="flex items-center justify-between px-4 py-3">
             <span className="text-black/50 font-bold uppercase tracking-[0.3em]"
               style={{ fontSize: "0.6rem" }}>
@@ -190,7 +228,6 @@ export default function Payment() {
             </span>
           </div>
 
-          {/* Dispatch fee */}
           <div className="flex items-center justify-between px-4 py-3">
             <span className="text-black/50 font-bold uppercase tracking-[0.3em]"
               style={{ fontSize: "0.6rem" }}>
@@ -201,7 +238,6 @@ export default function Payment() {
             </span>
           </div>
 
-          {/* Grand total */}
           <div className="flex items-center justify-between p-4 bg-black/[0.02]">
             <span className="text-black/50 font-bold uppercase tracking-[0.3em]"
               style={{ fontSize: "0.6rem" }}>
@@ -271,7 +307,6 @@ export default function Payment() {
           </p>
         </div>
 
-        {/* Selected delivery location reminder */}
         <div className="flex items-center justify-between border border-black/10 bg-black/[0.02] px-4 py-3 mb-4">
           <span className="text-black/50 font-bold uppercase tracking-[0.2em]" style={{ fontSize: "0.55rem" }}>
             Delivery Location
@@ -308,69 +343,109 @@ export default function Payment() {
         </div>
       </div>
 
-      {/* Payment */}
+      {/* Payment — Bitcoin */}
       <div>
         <p className={labelClass} style={{ fontSize: "0.55rem" }}>
           Payment Method
         </p>
-        <div className="border border-black/10 p-5">
-          <div className="flex items-center gap-3 mb-5 pb-5 border-b border-black/10">
-            <div className="relative w-10 h-10 overflow-hidden">
-              <Image src="/Palmpay.jpg" alt="PalmPay" fill className="object-contain" />
+
+        <div className="border border-black/10">
+          {/* Method header */}
+          <div className="flex items-center gap-3 p-4 sm:p-5 border-b border-black/10">
+            <div className="w-10 h-10 bg-black flex items-center justify-center shrink-0">
+              <Bitcoin size={20} className="text-white" />
             </div>
-            <div>
-              <p className="text-black font-black uppercase text-sm tracking-tight">PalmPay</p>
+            <div className="min-w-0">
+              <p className="text-black font-black uppercase text-sm tracking-tight">
+                Bitcoin
+              </p>
               <p className="text-black/40 uppercase font-bold tracking-[0.2em]"
                 style={{ fontSize: "0.5rem" }}>
-                Instant bank transfer
+                BTC · Bitcoin network
               </p>
             </div>
-            <div className="ml-auto w-4 h-4 border-2 border-black flex items-center justify-center">
+            <div className="ml-auto w-4 h-4 border-2 border-black flex items-center justify-center shrink-0">
               <div className="w-2 h-2 bg-black" />
             </div>
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div className="p-4 sm:p-5 flex flex-col gap-6">
+
+            {/* Amount due */}
+            <div className="bg-black px-4 py-4 sm:px-5 sm:py-5">
+              <p className="text-white/50 font-bold uppercase tracking-[0.3em] mb-1"
+                style={{ fontSize: "0.5rem" }}>
+                Order total (pay the BTC equivalent)
+              </p>
+              <p className="text-white font-black text-2xl sm:text-3xl tracking-tight">
+                {formatPrice(total)}
+              </p>
+            </div>
+
+            {/* QR code */}
+            <div className="flex flex-col items-center">
+              <p className={`${labelClass} self-start`} style={{ fontSize: "0.5rem" }}>
+                Scan to pay
+              </p>
+              <div className="relative w-full max-w-[240px] sm:max-w-[280px] aspect-square bg-white border-2 border-black p-2">
+                <Image
+                  src="/jubel-tesla-btcqrcode.jpg"
+                  alt="Bitcoin wallet QR code"
+                  fill
+                  className="object-contain p-2"
+                  sizes="(max-width: 640px) 240px, 280px"
+                  priority
+                />
+              </div>
+            </div>
+
+            {/* Divider */}
+            <div className="flex items-center gap-3">
+              <div className="flex-1 h-px bg-black/10" />
+              <span className="text-black/30 font-bold uppercase tracking-[0.3em]"
+                style={{ fontSize: "0.5rem" }}>
+                Or copy address
+              </span>
+              <div className="flex-1 h-px bg-black/10" />
+            </div>
+
+            {/* BTC address — highly visible + copyable */}
             <div>
-              <p className={labelClass} style={{ fontSize: "0.5rem" }}>Account Number</p>
-              <div className="flex items-center justify-between border border-black/10 px-4 py-3">
-                <span className="font-mono font-black text-black text-base tracking-widest">
-                  {accountNumber}
-                </span>
-                <button
-                  onClick={copyAccountNumber}
-                  className="flex items-center gap-1.5 text-black/40 hover:text-black transition-colors duration-200"
+              <p className={labelClass} style={{ fontSize: "0.5rem" }}>
+                Bitcoin Wallet Address
+              </p>
+              <div className="border-2 border-black bg-white">
+                <p
+                  className="px-4 py-4 font-mono font-black text-black text-[0.95rem] sm:text-lg leading-snug tracking-wide break-all select-all"
                 >
-                  {copied ? <Check size={14} className="text-black" /> : <Copy size={14} />}
-                  <span className="uppercase font-bold tracking-[0.2em]" style={{ fontSize: "0.5rem" }}>
-                    {copied ? "Copied" : "Copy"}
-                  </span>
+                  {BTC_ADDRESS}
+                </p>
+                <button
+                  type="button"
+                  onClick={copyAddress}
+                  className={`w-full flex items-center justify-center gap-2.5 py-3.5 font-black uppercase tracking-[0.3em] text-[0.65rem] transition-all duration-300 ${
+                    copied
+                      ? "bg-white text-black border-t-2 border-black"
+                      : "bg-black text-white hover:bg-black/80"
+                  }`}
+                >
+                  {copied ? <Check size={15} /> : <Copy size={15} />}
+                  {copied ? "Address Copied" : "Copy Address"}
                 </button>
               </div>
             </div>
-            <div>
-              <p className={labelClass} style={{ fontSize: "0.5rem" }}>Account Name</p>
-              <div className="border border-black/10 px-4 py-3">
-                <span className="text-black font-black uppercase tracking-tight text-sm">
-                  {accountName}
-                </span>
-              </div>
-            </div>
-            <div>
-              <p className={labelClass} style={{ fontSize: "0.5rem" }}>Amount to Transfer</p>
-              <div className="border border-black px-4 py-3 bg-black">
-                <span className="text-white font-black text-lg">
-                  {formatPrice(total)}
-                </span>
-              </div>
-            </div>
-          </div>
 
-          <div className="mt-5 pt-4 border-t border-black/10">
-            <p className="text-black/50 leading-relaxed" style={{ fontSize: "0.7rem" }}>
-              Transfer the exact amount above (including dispatch fee) to the account
-              details provided. Your order will be confirmed after payment verification.
-            </p>
+            {/* Warning */}
+            <div className="flex gap-3 border border-black/15 bg-black/[0.02] p-4">
+              <ShieldAlert size={16} className="text-black shrink-0 mt-0.5" />
+              <p className="text-black/60 leading-relaxed" style={{ fontSize: "0.7rem" }}>
+                Send <span className="font-black text-black">Bitcoin (BTC) only</span> on
+                the <span className="font-black text-black">Bitcoin network</span>. Sending
+                any other coin or using another network will result in permanent loss.
+                Convert your order total at the current BTC rate before sending. Your order
+                is confirmed after the payment is verified on the blockchain.
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -387,7 +462,7 @@ export default function Payment() {
             Processing...
           </>
         ) : (
-          "Complete Order"
+          "I've Sent Payment · Complete Order"
         )}
       </button>
     </div>

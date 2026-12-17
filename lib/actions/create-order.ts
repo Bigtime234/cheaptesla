@@ -7,14 +7,15 @@ import { Resend } from "resend"
 import { createSafeActionClient } from "next-safe-action"
 import { createOrderSchema, MAX_QTY_PER_LINE } from "@/types/order-schema"
 import { getDispatchFee, getDispatchLabel } from "@/lib/dispatch-fees"
+import formatPrice from "@/lib/format-price"
 
 const action = createSafeActionClient()
 
-const BRAND = process.env.BRAND_NAME ?? "JUBEL"
+const BRAND = process.env.BRAND_NAME ?? "CHEAP TESLA"
 
 // Resend's test sender can only email the account owner. To email customers,
-// verify a domain in Resend and set RESEND_FROM, e.g. "Jubel <orders@yourdomain.com>".
-const FROM = process.env.RESEND_FROM ?? "Jubel <onboarding@resend.dev>"
+// verify a domain in Resend and set RESEND_FROM, e.g. "Cheap Tesla <orders@yourdomain.com>".
+const FROM = process.env.RESEND_FROM ?? "Cheap Tesla <onboarding@resend.dev>"
 
 /** A problem the customer should be told about. */
 class OrderError extends Error {}
@@ -30,8 +31,8 @@ const esc = (s: unknown) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;")
 
-const naira = (n: number) =>
-  "₦" + n.toLocaleString("en-NG", { maximumFractionDigits: 2 })
+const paymentLabel = (method: string) =>
+  method === "bitcoin" ? "Bitcoin (BTC)" : method
 
 type Line = {
   productID: number
@@ -119,7 +120,7 @@ function buildEmail(data: EmailData, heading: string) {
           <div style="font-size:14px;font-weight:700;color:#000;">${esc(l.name)}</div>
           <div style="font-size:12px;color:#888;padding-top:3px;">${esc(l.colorName)} &nbsp;·&nbsp; Qty ${l.quantity}</div>
         </td>
-        <td align="right" style="padding:14px 0;border-bottom:1px solid #ececec;font-size:14px;font-weight:700;white-space:nowrap;">${naira(l.lineTotal)}</td>
+        <td align="right" style="padding:14px 0;border-bottom:1px solid #ececec;font-size:14px;font-weight:700;white-space:nowrap;">${formatPrice(l.lineTotal)}</td>
       </tr>`
     )
     .join("")
@@ -136,14 +137,14 @@ function buildEmail(data: EmailData, heading: string) {
   </td></tr>
   <tr><td style="padding:16px 40px 0;"><table width="100%" cellpadding="0" cellspacing="0">${rows}</table></td></tr>
   <tr><td style="padding:16px 40px 0;"><table width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;color:#666;">
-    <tr><td style="padding:4px 0;">Subtotal</td><td align="right" style="color:#000;">${naira(data.subtotal)}</td></tr>
-    <tr><td style="padding:4px 0;">Delivery (${esc(data.locationLabel)})</td><td align="right" style="color:#000;">${naira(data.dispatchFee)}</td></tr>
-    <tr><td style="padding:10px 0 0;font-size:15px;font-weight:700;color:#000;">Total</td><td align="right" style="padding-top:10px;font-size:18px;font-weight:900;color:#000;">${naira(data.total)}</td></tr>
+    <tr><td style="padding:4px 0;">Subtotal</td><td align="right" style="color:#000;">${formatPrice(data.subtotal)}</td></tr>
+    <tr><td style="padding:4px 0;">Delivery (${esc(data.locationLabel)})</td><td align="right" style="color:#000;">${formatPrice(data.dispatchFee)}</td></tr>
+    <tr><td style="padding:10px 0 0;font-size:15px;font-weight:700;color:#000;">Total</td><td align="right" style="padding-top:10px;font-size:18px;font-weight:900;color:#000;">${formatPrice(data.total)}</td></tr>
   </table></td></tr>
   <tr><td style="padding:24px 40px 0;font-size:13px;color:#333;line-height:1.8;">
     <strong>${esc(c.fullName)}</strong><br>${esc(c.email)}<br>${esc(c.phone)}<br>
     ${esc(c.address)}, ${esc(c.city)}, ${esc(c.state)} ${esc(c.postalCode)}<br>
-    <strong>Payment:</strong> ${esc(data.paymentMethod)}
+    <strong>Payment:</strong> ${esc(paymentLabel(data.paymentMethod))}
   </td></tr>
   <tr><td style="padding:28px 40px;font-size:11px;color:#bbb;text-align:center;">${esc(BRAND)}</td></tr>
 </table></td></tr></table></body></html>`

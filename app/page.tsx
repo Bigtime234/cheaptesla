@@ -9,8 +9,6 @@ import WhatsappFloat from "@/app/components/whatsapp-float"
 import type { CarCard } from "@/lib/infer-types"
 
 export default async function Home() {
-  // One query: every car with its available colors and their photos.
-  // Cheapest first.
   const rows = await db.query.products.findMany({
     with: {
       productVariants: {
@@ -21,7 +19,8 @@ export default async function Home() {
         },
       },
     },
-    orderBy: (p, { asc }) => [asc(p.price), asc(p.id)],
+    // Group by category so each video plays for a run of cars, then by price
+    orderBy: (p, { asc }) => [asc(p.category), asc(p.price), asc(p.id)],
   })
 
   // Show a car only if it has at least one available color with a photo.
@@ -42,7 +41,8 @@ export default async function Home() {
             id: p.id,
             title: p.title,
             trim: p.trim,
-            category: p.category,
+            // lowercase so "SUV" / "Suv" still match the sedan | suv | truck videos
+            category: String(p.category ?? "").toLowerCase() as CarCard["category"],
             price: p.price,
             colors,
           },

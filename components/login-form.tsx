@@ -123,13 +123,13 @@ export function LoginForm({
             transition={{ duration: 1.8, ease: EASE }}
           >
             <Image
-              src="/cars/roadster.jpg"
-              alt="White Tesla Roadster in a showroom"
-              fill
-              priority
-              sizes="50vw"
-              className="object-cover object-center"
-            />
+  src="/roadster.jpg"
+  alt="White Tesla Roadster in a showroom"
+  fill
+  priority
+  sizes="50vw"
+  className="object-cover object-center"
+/>
           </motion.div>
 
           {/* top shade keeps the white navbar readable over the bright photo */}
