@@ -21,6 +21,37 @@ const categoryLabel: Record<string, string> = {
 export const carHref = (color: CarColor) =>
   `/products/${color.id}?type=${encodeURIComponent(color.name)}`
 
+/** Words people use for each body type, so "pickup" finds trucks and "crossover" finds SUVs. */
+const bodyTypeTerms: Record<string, string[]> = {
+  sedan: ["sedan", "saloon"],
+  suv: ["suv", "crossover"],
+  truck: ["truck", "pickup"],
+}
+
+/**
+ * Search by model, trim, color or body type, in any combination:
+ * "red suv", "model y white", "trucks". Every word typed has to match something.
+ */
+export function matchesSearch(car: CarCard, query: string) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return true
+
+  const haystack = [
+    car.title,
+    car.trim ?? "",
+    ...(bodyTypeTerms[car.category] ?? []),
+    ...car.colors.map((c) => c.name),
+  ]
+    .join(" ")
+    .toLowerCase()
+
+  return words.every((word) => {
+    // "trucks" -> "truck", "suvs" -> "suv"
+    const singular = word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word
+    return haystack.includes(word) || haystack.includes(singular)
+  })
+}
+
 /**
  * A card for real photographs (any background, any lighting, any shape).
  * The photo has its own area, so the details never cover the car. The info
@@ -184,12 +215,7 @@ export default function Products({ cars }: { cars: CarCard[] }) {
     () =>
       cars.filter((car) => {
         if (category && car.category !== category) return false
-        if (!search) return true
-        const haystack = `${car.title} ${car.trim ?? ""}`.toLowerCase()
-        return (
-          haystack.includes(search) ||
-          car.colors.some((c) => c.name.toLowerCase().includes(search))
-        )
+        return matchesSearch(car, search)
       }),
     [cars, category, search]
   )

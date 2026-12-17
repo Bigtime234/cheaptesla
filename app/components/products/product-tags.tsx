@@ -93,10 +93,10 @@ export default function ProductTags() {
             <input
               ref={inputRef}
               type="search"
-              aria-label="Search models or colors"
+              aria-label="Search models, colors or body types"
               defaultValue={search}
               onChange={(e) => handleSearch(e.target.value)}
-              placeholder="Search models or colors"
+              placeholder="Search models, colors or body types"
               className="w-full rounded-md border border-black/15 bg-white py-3 pl-10 pr-10 text-sm text-[#171A20] transition-colors placeholder:text-[#5C5E62]/70 focus:border-[#171A20] focus:outline-none"
             />
             {isPending && (

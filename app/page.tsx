@@ -2,13 +2,15 @@ import { db } from "@/server"
 import { eq } from "drizzle-orm"
 import { productVariants } from "@/server/schema"
 import HeroSection from "@/app/components/hero-section"
-import ModelSections from "@/app/components/feautured-jerseys"
+import Showroom from "@/app/components/feautured-jerseys"
 import ProductTags from "@/app/components/products/product-tags"
 import Products from "@/app/components/products/products"
 import WhatsappFloat from "@/app/components/whatsapp-float"
 import type { CarCard } from "@/lib/infer-types"
 
 export default async function Home() {
+  // One query: every car with its available colors and their photos.
+  // Cheapest first.
   const rows = await db.query.products.findMany({
     with: {
       productVariants: {
@@ -19,8 +21,7 @@ export default async function Home() {
         },
       },
     },
-    // Group by category so each video plays for a run of cars, then by price
-    orderBy: (p, { asc }) => [asc(p.category), asc(p.price), asc(p.id)],
+    orderBy: (p, { asc }) => [asc(p.price), asc(p.id)],
   })
 
   // Show a car only if it has at least one available color with a photo.
@@ -41,7 +42,8 @@ export default async function Home() {
             id: p.id,
             title: p.title,
             trim: p.trim,
-            // lowercase so "SUV" / "Suv" still match the sedan | suv | truck videos
+            // always lowercase, so the body-type panels, the filter buttons and
+            // the search all match: "sedan" | "suv" | "truck"
             category: String(p.category ?? "").toLowerCase() as CarCard["category"],
             price: p.price,
             colors,
@@ -53,7 +55,7 @@ export default async function Home() {
   return (
     <main className="w-full">
       <HeroSection />
-      <ModelSections cars={cars} />
+      <Showroom cars={cars} />
       <ProductTags />
       <Products cars={cars} />
       <WhatsappFloat />

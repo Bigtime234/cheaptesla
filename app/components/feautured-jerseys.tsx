@@ -4,415 +4,454 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import {
-  AnimatePresence,
+  MotionConfig,
   motion,
   useInView,
   useReducedMotion,
   useScroll,
   useTransform,
+  type MotionValue,
 } from 'motion/react'
+import { ArrowUpRight, Bitcoin, Car, MapPin } from 'lucide-react'
 import formatPrice from '@/lib/format-price'
 import type { CarCard } from '@/lib/infer-types'
-import { carHref } from '@/app/components/products/products'
 
 const EASE = [0.32, 0.72, 0, 1] as const
 
-const categoryLabel: Record<string, string> = {
-  sedan: 'Sedan',
-  suv: 'SUV',
-  truck: 'Truck',
-}
-
 /**
- * One clip per category. Files live in /public (roadster1-3).
- * To swap a clip later, just replace the file (same name) or change the path here.
+ * One clip and one still per body type. The files live in /public.
+ * To swap a clip later, replace the file (same name) or change the path here.
  */
-const MEDIA: Record<string, { mp4: string; poster: string }> = {
+const MEDIA = {
   sedan: { mp4: '/roadster2.mp4', poster: '/sedan.jpg' },
   suv: { mp4: '/roadster1.mp4', poster: '/Suv.jpg' },
   truck: { mp4: '/roadster3.mp4', poster: '/truck.jpg' },
-}
+} as const
 
+type BodyKey = keyof typeof MEDIA
+type Media = (typeof MEDIA)[BodyKey]
 
-/**
- * How the car photo from the database is shown over the video.
- *  true  -> framed card: works with any photo, the video stays visible around it.
- *  false -> floating cutout: ONLY for transparent PNG/WebP photos (no background).
- */
-const FRAMED = true
+const BODY_TYPES: { key: BodyKey; label: string; line: string }[] = [
+  { key: 'sedan', label: 'Sedan', line: 'Quiet, quick and easy every day.' },
+  { key: 'suv', label: 'SUV', line: 'Room for everyone and everything.' },
+  { key: 'truck', label: 'Truck', line: 'Built for whatever you throw at it.' },
+]
 
-const ORDER = ['sedan', 'suv', 'truck'] as const
+const STATEMENT =
+  'Find the electric car that fits your life, and have it delivered to all 50 states.'
 
-/**
- * Pick the clip for a car. Uses the category when it matches, then tries the
- * car's name, and finally rotates through the three clips by position so the
- * section never ends up showing a single video.
- */
-function pickKey(car: CarCard, index: number): keyof typeof MEDIA {
-  const cat = String(car.category ?? '').toLowerCase().trim()
-  const alias: Record<string, keyof typeof MEDIA> = {
-    pickup: 'truck',
-    cybertruck: 'truck',
-    crossover: 'suv',
-    saloon: 'sedan',
-  }
-  if (cat in MEDIA) return cat as keyof typeof MEDIA
-  if (alias[cat]) return alias[cat]
+const STEPS = [
+  {
+    icon: Car,
+    title: 'Pick your car',
+    text: 'Browse the lineup, choose a model, then choose your color.',
+  },
+  {
+    icon: Bitcoin,
+    title: 'Pay with Bitcoin',
+    text: 'Scan the QR code or copy the wallet address. Your order is confirmed once the payment is verified.',
+  },
+  {
+    icon: MapPin,
+    title: 'We deliver',
+    text: 'Delivery to all 50 states. The cost for your state is shown before you pay.',
+  },
+]
 
-  const name = `${car.title ?? ''} ${car.trim ?? ''}`.toLowerCase()
-  if (/truck|cyber|pickup/.test(name)) return 'truck'
-  if (/model x|model y|\bsuv\b/.test(name)) return 'suv'
-  if (/model s|model 3|sedan|roadster/.test(name)) return 'sedan'
-
-  return ORDER[index % ORDER.length]
-}
-
-/**
- * One full-screen cinematic "scene" per car.
- *
- * Phones: the portrait clip fills the whole screen behind the car.
- * Desktop: the clip plays sharp in a tall centered "film frame" over a blurred
- * ambient copy of itself, and the car photo overlaps the frame and breaks out
- * of it on both sides.
- */
-function Scene({ car, index, total }: { car: CarCard; index: number; total: number }) {
-  const wrap = useRef<HTMLDivElement>(null)
-  const videoRef = useRef<HTMLVideoElement>(null)
+/** Video is off for reduced-motion and data-saver visitors; they get the still image. */
+function useVideoAllowed() {
   const reduce = useReducedMotion()
-  const [colorIdx, setColorIdx] = useState(0)
-  const [photoIdx, setPhotoIdx] = useState(0)
-  const [videoReady, setVideoReady] = useState(false)
-  const [allowVideo, setAllowVideo] = useState(false)
-  const [posterOk, setPosterOk] = useState(true)
-
-  // Only mount the <video> while the scene is within ~1 screen of the viewport
-  const nearScreen = useInView(wrap, { margin: '100% 0px 100% 0px' })
-
-  // No video for reduced-motion or data-saver users: they get the still poster
+  const [allowed, setAllowed] = useState(false)
   useEffect(() => {
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } })
       .connection
-    setAllowVideo(!reduce && !conn?.saveData)
+    setAllowed(!reduce && !conn?.saveData)
   }, [reduce])
+  return allowed
+}
 
-  const mediaKey = pickKey(car, index)
-  const media = MEDIA[mediaKey]
-  const showVideo = allowVideo && nearScreen
+/** A still image with a looping silent clip that fades in over it once it is ready. */
+function Clip({
+  media,
+  play,
+  sizes,
+  priority = false,
+  className = '',
+}: {
+  media: Media
+  play: boolean
+  sizes: string
+  priority?: boolean
+  className?: string
+}) {
+  const ref = useRef<HTMLVideoElement>(null)
+  const [ready, setReady] = useState(false)
+  const [posterOk, setPosterOk] = useState(true)
 
   // iOS/Safari autoplay needs `muted` set as a property, not just an attribute
   useEffect(() => {
-    const v = videoRef.current
-    if (!showVideo || !v) return
+    const v = ref.current
+    if (!play || !v) return
     v.muted = true
-    if (v.readyState >= 2) setVideoReady(true)
+    if (v.readyState >= 2) setReady(true)
     v.play().catch(() => {})
-  }, [showVideo])
+  }, [play])
 
   useEffect(() => {
-    if (!showVideo) setVideoReady(false)
-  }, [showVideo])
-
-  const color = car.colors[colorIdx]
-  const photo = color.images[Math.min(photoIdx, color.images.length - 1)]
-  const price = car.price + color.extra
-  const subtitle = [car.trim, categoryLabel[String(car.category ?? '').toLowerCase().trim()]].filter(Boolean).join(' · ')
-  const href = carHref(color)
-
-  // 0 when the scene's top enters the screen, 1 when its pinned time is over
-  const { scrollYProgress: p } = useScroll({
-    target: wrap,
-    offset: ['start end', 'end end'],
-  })
-  const wipe = useTransform(p, [0, 0.34], ['inset(100% 0% 0% 0%)', 'inset(0% 0% 0% 0%)'])
-  const videoScale = useTransform(p, [0, 1], [1.12, 1])
-  const imgY = useTransform(p, [0, 0.42, 1], [110, 0, -30])
-  const imgScale = useTransform(p, [0, 0.42, 1], [0.86, 1, 1.03])
-  const titleY = useTransform(p, [0.12, 0.42], ['110%', '0%'])
-  const infoOpacity = useTransform(p, [0.3, 0.5], [0, 1])
-  const infoY = useTransform(p, [0.3, 0.5], [24, 0])
-  const railScale = useTransform(p, [0.42, 1], [0, 1])
-
-  const motionOff = !!reduce
+    if (!play) setReady(false)
+  }, [play])
 
   return (
-    <div ref={wrap} id={`model-${car.id}`} className="relative h-[140svh]">
-      <div className="sticky top-0 flex h-svh flex-col overflow-hidden bg-[#15171B] px-5 pb-6 pt-20 md:px-10 md:pt-24">
-        {/* cinematic backdrop: wipes up on entry */}
-        <motion.div
-          aria-hidden
-          style={motionOff ? undefined : { clipPath: wipe }}
-          className="absolute inset-0 z-0"
+    <div aria-hidden className={`absolute inset-0 ${className}`}>
+      {posterOk && (
+        <Image
+          src={media.poster}
+          alt=""
+          fill
+          priority={priority}
+          sizes={sizes}
+          onError={() => setPosterOk(false)}
+          className="object-cover"
+        />
+      )}
+      {play && (
+        <video
+          ref={ref}
+          muted
+          loop
+          autoPlay
+          playsInline
+          preload="metadata"
+          poster={media.poster}
+          onLoadedData={() => setReady(true)}
+          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${
+            ready ? 'opacity-100' : 'opacity-0'
+          }`}
         >
-          {/* desktop only: blurred ambient fill either side of the film frame */}
-          {posterOk && (
-            <Image
-              src={media.poster}
-              alt=""
-              fill
-              sizes="100vw"
-              onError={() => setPosterOk(false)}
-              className="hidden scale-125 object-cover opacity-45 blur-3xl md:block"
-            />
-          )}
+          <source src={media.mp4} type="video/mp4" />
+        </video>
+      )}
+    </div>
+  )
+}
 
-          <motion.div
-            style={motionOff ? undefined : { scale: videoScale }}
-            className="absolute inset-0 flex justify-center"
-          >
-            {/* full-bleed on phones, tall 9:16 frame on desktop */}
-            <div className="relative h-full w-full overflow-hidden md:aspect-[9/16] md:w-auto md:shadow-[0_0_140px_rgba(0,0,0,0.7)]">
-              {posterOk && (
-                <Image
-                  src={media.poster}
-                  alt=""
-                  fill
-                  sizes="(min-width: 768px) 40vw, 100vw"
-                  priority={index === 0}
-                  onError={() => setPosterOk(false)}
-                  className="object-cover"
-                />
-              )}
-              {showVideo && (
-                <video
-                  ref={videoRef}
-                  muted
-                  loop
-                  autoPlay
-                  playsInline
-                  preload="metadata"
-                  poster={media.poster}
-                  onLoadedData={() => setVideoReady(true)}
-                  className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${
-                    videoReady ? 'opacity-100' : 'opacity-0'
-                  }`}
-                >
-                  <source src={media.mp4} type="video/mp4" />
-                </video>
-              )}
-            </div>
-          </motion.div>
+/* ------------------------------------------------------------------ */
+/* 1. Statement: the words light up one by one as you scroll           */
+/* ------------------------------------------------------------------ */
 
-          {/* depth gradients keep type and controls readable */}
-          <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(8,9,11,0.5)_0%,rgba(8,9,11,0)_34%,rgba(8,9,11,0.35)_68%,rgba(8,9,11,0.8)_100%)]" />
+function Word({
+  text,
+  progress,
+  from,
+  to,
+  off,
+}: {
+  text: string
+  progress: MotionValue<number>
+  from: number
+  to: number
+  off: boolean
+}) {
+  const opacity = useTransform(progress, [from, to], [0.16, 1])
+  return (
+    <motion.span style={off ? undefined : { opacity }} className="inline-block">
+      {text}
+    </motion.span>
+  )
+}
+
+function Statement() {
+  const wrap = useRef<HTMLDivElement>(null)
+  const reduce = useReducedMotion()
+  const videoAllowed = useVideoAllowed()
+  const near = useInView(wrap, { margin: '100% 0px 100% 0px' })
+  const { scrollYProgress: p } = useScroll({
+    target: wrap,
+    offset: ['start start', 'end end'],
+  })
+  const zoom = useTransform(p, [0, 1], [1.18, 1])
+  const bar = useTransform(p, [0, 1], [0, 1])
+  const words = STATEMENT.split(' ')
+  const off = !!reduce
+
+  return (
+    <div ref={wrap} className="relative h-[230svh]">
+      <div className="sticky top-0 flex h-svh items-center overflow-hidden bg-[#0B0C0E] px-6 md:px-12">
+        <motion.div
+          style={off ? undefined : { scale: zoom }}
+          className="absolute inset-0"
+        >
+          <Clip media={MEDIA.suv} play={videoAllowed && near} priority sizes="100vw" />
         </motion.div>
-
-        {/* glow in the selected paint color */}
-        <AnimatePresence initial={false}>
-          <motion.div
-            key={color.hex}
-            aria-hidden
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.8 }}
-            className="pointer-events-none absolute inset-0 z-[1] mix-blend-screen"
-            style={{
-              background: `radial-gradient(58% 52% at 50% 60%, color-mix(in srgb, ${color.hex} 38%, transparent), transparent 72%)`,
-            }}
-          />
-        </AnimatePresence>
-
-        {/* studio spotlight + floor light pool so dark cars never vanish */}
+        <div aria-hidden className="absolute inset-0 bg-[#0B0C0E]/70" />
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 z-[1]"
-          style={{
-            background:
-              'radial-gradient(42% 34% at 50% 58%, rgba(255,255,255,0.2), transparent 70%), radial-gradient(38% 7% at 50% 80%, rgba(255,255,255,0.16), transparent 75%)',
-          }}
+          className="absolute inset-0 bg-[radial-gradient(70%_60%_at_50%_50%,transparent,rgba(11,12,14,0.85))]"
         />
 
-        {/* counter + progress rail */}
-        <p className="absolute left-5 top-24 z-10 text-[11px] font-medium uppercase tracking-[0.35em] text-white/60 md:left-10 md:top-28">
-          {String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-        </p>
+        <div className="relative z-10 mx-auto w-full max-w-6xl">
+          <p className="mb-6 text-[11px] font-medium uppercase tracking-[0.4em] text-white/60">
+            The showroom
+          </p>
+          <h2 className="text-[clamp(2.1rem,6.2vw,5.6rem)] font-medium leading-[1.04] tracking-[-0.035em] text-white">
+            {words.map((w, i) => {
+              const from = 0.04 + (i / words.length) * 0.62
+              return (
+                <span key={i}>
+                  <Word text={w} progress={p} from={from} to={from + 0.1} off={off} />{' '}
+                </span>
+              )
+            })}
+          </h2>
+        </div>
+
         <div
           aria-hidden
-          className="absolute right-5 top-1/2 z-10 hidden h-28 w-px -translate-y-1/2 bg-white/20 md:right-10 md:block"
+          className="absolute inset-x-6 bottom-8 z-10 h-px bg-white/15 md:inset-x-12"
         >
           <motion.div
-            style={motionOff ? { scaleY: 1 } : { scaleY: railScale }}
-            className="h-full w-px origin-top bg-white"
+            style={off ? { scaleX: 1 } : { scaleX: bar }}
+            className="h-full origin-left bg-white"
           />
         </div>
-
-        {/* name */}
-        <div className="relative z-10 text-center">
-          <span className="block overflow-hidden pb-[0.1em] -mb-[0.1em]">
-            <motion.h2
-              style={motionOff ? undefined : { y: titleY }}
-              className="text-[clamp(2.75rem,7vw,6.5rem)] font-medium leading-[0.95] tracking-[-0.035em] text-white"
-            >
-              {car.title}
-            </motion.h2>
-          </span>
-          {subtitle && (
-            <p className="mt-2 text-[14px] text-white/65 md:text-base">{subtitle}</p>
-          )}
-        </div>
-
-        {/* the car */}
-        <motion.div
-          style={motionOff ? undefined : { y: imgY, scale: imgScale }}
-          className="relative z-[2] mx-auto my-2 min-h-0 w-full max-w-[1200px] flex-1"
-        >
-          <AnimatePresence initial={false}>
-            <motion.div
-              key={photo}
-              initial={{ opacity: 0, scale: 1.02 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.5, ease: EASE }}
-              className={
-                FRAMED
-                  ? 'absolute inset-0 flex items-center justify-center px-1 pb-6 md:px-6'
-                  : 'absolute inset-0'
-              }
-            >
-              {FRAMED ? (
-                /* framed: works with ANY photo (studio backgrounds included) and
-                   leaves the video visible around it */
-                <div className="relative h-full w-full max-w-[920px] overflow-hidden rounded-[20px] border border-white/20 bg-white/[0.06] shadow-[0_40px_90px_rgba(0,0,0,0.6)] backdrop-blur-md">
-                  <Image
-                    src={photo}
-                    alt={`${car.title} in ${color.name}`}
-                    fill
-                    priority={index === 0}
-                    sizes="(min-width: 1024px) 920px, 100vw"
-                    className="object-cover"
-                  />
-                  <div className="pointer-events-none absolute inset-0 rounded-[20px] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]" />
-                </div>
-              ) : (
-                /* cutout: transparent PNG/WebP floats directly over the video */
-                <Image
-                  src={photo}
-                  alt={`${car.title} in ${color.name}`}
-                  fill
-                  priority={index === 0}
-                  sizes="(min-width: 1280px) 1200px, 100vw"
-                  className="object-contain drop-shadow-[0_35px_45px_rgba(0,0,0,0.55)]"
-                />
-              )}
-            </motion.div>
-          </AnimatePresence>
-
-          {color.images.length > 1 && (
-            <div className="absolute inset-x-0 bottom-1 z-10 flex justify-center gap-2">
-              {color.images.map((_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-label={`Photo ${i + 1} of ${color.images.length}`}
-                  aria-current={i === photoIdx}
-                  onClick={() => setPhotoIdx(i)}
-                  className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3E6AE1] ${
-                    i === photoIdx ? 'w-6 bg-white' : 'w-1.5 bg-white/35 hover:bg-white/70'
-                  }`}
-                />
-              ))}
-            </div>
-          )}
-        </motion.div>
-
-        {/* controls */}
-        <motion.div
-          style={motionOff ? undefined : { opacity: infoOpacity, y: infoY }}
-          className="relative z-10 mx-auto grid w-full max-w-screen-xl gap-5 md:grid-cols-3 md:items-end"
-        >
-          {/* colors */}
-          <div className="flex flex-col items-center gap-2 md:items-start">
-            <div
-              role="radiogroup"
-              aria-label={`${car.title} colors`}
-              className="flex items-center gap-2.5"
-            >
-              {car.colors.map((c, i) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={i === colorIdx}
-                  aria-label={`${c.name}${c.extra > 0 ? `, plus ${formatPrice(c.extra)}` : ''}`}
-                  onClick={() => {
-                    setColorIdx(i)
-                    setPhotoIdx(0)
-                  }}
-                  className={`h-7 w-7 rounded-full border border-white/25 transition-transform duration-200 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3E6AE1] ${
-                    i === colorIdx ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0B0C0E]' : ''
-                  }`}
-                  style={{ background: c.hex }}
-                />
-              ))}
-            </div>
-            <p className="text-[13px] text-white/65" aria-live="polite">
-              {color.name}
-              {color.extra > 0 && ` · +${formatPrice(color.extra)}`}
-            </p>
-          </div>
-
-          {/* price */}
-          <div className="text-center">
-            <p className="text-[11px] uppercase tracking-[0.25em] text-white/55">
-              {color.extra > 0 ? `With ${color.name}` : 'Starting at'}
-            </p>
-            <motion.p
-              key={price}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-              aria-live="polite"
-              className="text-3xl font-medium tabular-nums tracking-tight text-white md:text-4xl"
-            >
-              {formatPrice(price)}
-            </motion.p>
-          </div>
-
-          {/* actions */}
-          <div className="flex flex-col gap-3 sm:flex-row md:justify-end">
-            <Link
-              href={href}
-              className="flex h-10 min-w-[10rem] items-center justify-center rounded-[4px] bg-[#3E6AE1] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[#3457b1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              Order now
-            </Link>
-            <Link
-              href={href}
-              className="flex h-10 min-w-[10rem] items-center justify-center rounded-[4px] bg-white/10 px-6 text-[14px] font-medium text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.28)] backdrop-blur-md transition-colors hover:bg-white hover:text-[#171A20] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3E6AE1]"
-            >
-              Learn more
-            </Link>
-          </div>
-        </motion.div>
       </div>
     </div>
   )
 }
 
-export default function ModelSections({ cars }: { cars: CarCard[] }) {
-  if (!cars.length) {
-    return (
-      <section
-        id="models"
-        aria-label="Models"
-        className="flex min-h-[60svh] flex-col items-center justify-center bg-[#0B0C0E] px-6 text-center text-white"
-      >
-        <p className="mb-3 text-xs font-medium uppercase tracking-[0.4em] text-white/50">
-          Showroom
-        </p>
-        <h2 className="text-4xl font-medium tracking-tight md:text-6xl">Arriving soon</h2>
-        <p className="mt-4 max-w-md text-[15px] text-white/60">
-          The first cars are being added. Check back shortly.
-        </p>
-      </section>
-    )
-  }
+/* ------------------------------------------------------------------ */
+/* 2. Browse by body type: three living panels, counts from your data  */
+/* ------------------------------------------------------------------ */
+
+type Stat = { key: BodyKey; label: string; line: string; count: number; from: number | null }
+
+function Panel({ s, index, play }: { s: Stat; index: number; play: boolean }) {
+  const body = (
+    <>
+      <Clip
+        media={MEDIA[s.key]}
+        play={play}
+        sizes="(min-width: 768px) 45vw, 80vw"
+        className="transition-transform duration-[1400ms] ease-out group-hover:scale-[1.06]"
+      />
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/35"
+      />
+      <div className="relative z-10 flex h-full flex-col justify-between p-6 md:p-8">
+        <div className="flex items-start justify-between">
+          <span className="text-[11px] font-medium uppercase tracking-[0.35em] text-white/80">
+            {String(index + 1).padStart(2, '0')}
+          </span>
+          {s.count > 0 && (
+            <span
+              aria-hidden
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#171A20] transition-colors duration-300 group-hover:bg-[#3E6AE1] group-hover:text-white"
+            >
+              <ArrowUpRight
+                size={18}
+                className="transition-transform duration-300 group-hover:rotate-45"
+              />
+            </span>
+          )}
+        </div>
+
+        <div>
+          <h3 className="text-[clamp(2.4rem,4vw,3.6rem)] font-medium leading-none tracking-[-0.035em] text-white">
+            {s.label}
+          </h3>
+          <p className="mt-3 max-w-[16rem] text-[14px] text-white/80 md:max-w-xs md:translate-y-2 md:opacity-0 md:transition-all md:duration-500 md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100 md:group-hover:translate-y-0 md:group-hover:opacity-100">
+            {s.line}
+          </p>
+          <p className="mt-4 text-[13px] text-white/90">
+            {s.count > 0 ? (
+              <>
+                {s.count} {s.count === 1 ? 'model' : 'models'}
+                {s.from !== null && <> · From {formatPrice(s.from)}</>}
+              </>
+            ) : (
+              'Coming soon'
+            )}
+          </p>
+        </div>
+      </div>
+    </>
+  )
+
+  const cls =
+    'group relative h-[28rem] w-[78vw] max-w-[22rem] shrink-0 snap-center overflow-hidden rounded-3xl bg-[#15171B] md:h-auto md:w-auto md:max-w-none md:flex-[1_1_0%] md:transition-[flex-grow] md:duration-700 md:ease-[cubic-bezier(0.32,0.72,0,1)] md:focus-within:flex-[2.4_1_0%] md:hover:flex-[2.4_1_0%]'
+
+  // A panel opens the grid below, already filtered to that body type
+  return s.count > 0 ? (
+    <Link href={`/?category=${s.key}#shop`} className={cls}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  )
+}
+
+function BodyTypes({ cars }: { cars: CarCard[] }) {
+  const ref = useRef<HTMLElement>(null)
+  const videoAllowed = useVideoAllowed()
+  const near = useInView(ref, { margin: '40% 0px 40% 0px' })
+
+  const stats: Stat[] = BODY_TYPES.map((b) => {
+    const list = cars.filter((c) => String(c.category).toLowerCase() === b.key)
+    const from = list.length
+      ? Math.min(...list.map((c) => c.price + Math.min(...c.colors.map((x) => x.extra))))
+      : null
+    return { ...b, count: list.length, from }
+  })
 
   return (
-    <section id="models" aria-label="Models" className="relative bg-[#0B0C0E] text-white">
-      {cars.map((car, i) => (
-        <Scene key={car.id} car={car} index={i} total={cars.length} />
-      ))}
+    <section
+      ref={ref}
+      aria-label="Browse by body type"
+      className="relative bg-[#0B0C0E] py-24 text-white md:py-32"
+    >
+      <div className="mx-auto max-w-screen-2xl px-6 md:px-10">
+        <motion.div
+          initial={{ opacity: 0, y: 28 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: '-80px' }}
+          transition={{ duration: 0.9, ease: EASE }}
+        >
+          <p className="mb-4 text-[11px] font-medium uppercase tracking-[0.4em] text-white/60">
+            Browse by body type
+          </p>
+          <h2 className="text-[clamp(2.6rem,6vw,5.5rem)] font-medium leading-none tracking-[-0.035em]">
+            Pick your shape.
+          </h2>
+        </motion.div>
+      </div>
+
+      <div className="mt-10 flex snap-x snap-mandatory gap-3 overflow-x-auto px-6 pb-4 [scrollbar-width:none] md:mx-auto md:mt-14 md:h-[36rem] md:max-w-screen-2xl md:overflow-visible md:px-10 md:pb-0 [&::-webkit-scrollbar]:hidden">
+        {stats.map((s, i) => (
+          <Panel key={s.key} s={s} index={i} play={videoAllowed && near} />
+        ))}
+      </div>
     </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. How it works: three honest steps                                 */
+/* ------------------------------------------------------------------ */
+
+function Steps() {
+  return (
+    <section
+      aria-label="How it works"
+      className="relative bg-[#101216] py-24 text-white md:py-32"
+    >
+      <div className="mx-auto max-w-screen-xl px-6 md:px-10">
+        <motion.div
+          initial={{ opacity: 0, y: 28 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: '-80px' }}
+          transition={{ duration: 0.9, ease: EASE }}
+          className="mb-16 md:mb-20"
+        >
+          <p className="mb-4 text-[11px] font-medium uppercase tracking-[0.4em] text-white/60">
+            How it works
+          </p>
+          <h2 className="text-[clamp(2.6rem,6vw,5.5rem)] font-medium leading-none tracking-[-0.035em]">
+            Three steps.
+          </h2>
+        </motion.div>
+
+        <div className="relative grid gap-14 md:grid-cols-3 md:gap-10">
+          {/* line that draws itself across the steps */}
+          <motion.div
+            aria-hidden
+            initial={{ scaleX: 0 }}
+            whileInView={{ scaleX: 1 }}
+            viewport={{ once: true, margin: '-20%' }}
+            transition={{ duration: 1.4, ease: EASE }}
+            className="absolute left-[8%] right-[8%] top-7 hidden h-px origin-left bg-white/20 md:block"
+          />
+
+          {STEPS.map((step, i) => {
+            const Icon = step.icon
+            return (
+              <motion.div
+                key={step.title}
+                initial={{ opacity: 0, y: 36 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-60px' }}
+                transition={{ duration: 0.8, delay: i * 0.12, ease: EASE }}
+                className="relative"
+              >
+                <span className="relative z-10 flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-[#101216]">
+                  <Icon size={22} aria-hidden />
+                </span>
+                <p
+                  aria-hidden
+                  className="mt-8 text-[5rem] font-medium leading-none tracking-[-0.05em] text-transparent [-webkit-text-stroke:1px_rgba(255,255,255,0.3)]"
+                >
+                  {String(i + 1).padStart(2, '0')}
+                </p>
+                <h3 className="mt-4 text-2xl font-medium tracking-tight">{step.title}</h3>
+                <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-white/70">
+                  {step.text}
+                </p>
+              </motion.div>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. Closing: one clear next step                                     */
+/* ------------------------------------------------------------------ */
+
+function Closing() {
+  return (
+    <section
+      aria-label="Start browsing"
+      className="relative flex min-h-[80svh] items-center justify-center overflow-hidden bg-[#0B0C0E] px-6 py-24 text-center text-white"
+    >
+      <Clip media={MEDIA.sedan} play={false} sizes="100vw" className="scale-110 blur-sm" />
+      <div aria-hidden className="absolute inset-0 bg-[#0B0C0E]/75" />
+
+      <motion.div
+        initial={{ opacity: 0, y: 32 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: '-80px' }}
+        transition={{ duration: 0.9, ease: EASE }}
+        className="relative z-10 max-w-3xl"
+      >
+        <h2 className="text-[clamp(2.6rem,7vw,6rem)] font-medium leading-[0.98] tracking-[-0.035em]">
+          Your next car is waiting.
+        </h2>
+        <p className="mx-auto mt-5 max-w-md text-[15px] text-white/70">
+          Delivery to all 50 states. Pay with Bitcoin.
+        </p>
+        <Link
+          href="/#shop"
+          className="mt-10 inline-flex h-12 items-center gap-2 rounded-[4px] bg-[#3E6AE1] px-8 text-[14px] font-medium text-white transition-colors hover:bg-[#3457b1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          See all models
+          <ArrowUpRight size={16} aria-hidden />
+        </Link>
+      </motion.div>
+    </section>
+  )
+}
+
+export default function ModelSections({ cars }: { cars: CarCard[] }) {
+  return (
+    <MotionConfig reducedMotion="user">
+      <div id="models" className="relative bg-[#0B0C0E] text-white">
+        <Statement />
+        <BodyTypes cars={cars} />
+        <Steps />
+        <Closing />
+      </div>
+    </MotionConfig>
   )
 }
