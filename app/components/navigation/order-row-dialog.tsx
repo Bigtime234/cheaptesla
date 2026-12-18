@@ -64,12 +64,15 @@ function friendlyStatus(status: string) {
 }
 
 type OrderProductType = {
-  product: { id: number; title: string; price: number }
-  productVariants: { id: number; color: string; variantImages: { url: string }[] }
+  product: { id: number; title: string; trim: string | null; price: number }
+  productVariants: {
+    id: number
+    productType: string
+    color: string
+    variantImages: { url: string }[]
+  }
   quantity: number
-  size: string | null
-  playerName: string | null
-  playerNumber: string | null
+  unitPrice: number | null
 }
 
 type OrderType = {
@@ -232,44 +235,51 @@ export function OrderRowDialog({ order, isAdmin }: { order: OrderType; isAdmin: 
                     <TableHeader>
                       <TableRow>
                         <TableHead className="w-[100px]">Image</TableHead>
-                        <TableHead>Product</TableHead>
-                        <TableHead>Size</TableHead>
-                        <TableHead>Personalization</TableHead>
+                        <TableHead>Car</TableHead>
+                        <TableHead>Color</TableHead>
                         <TableHead>Price</TableHead>
                         <TableHead>Qty</TableHead>
                         <TableHead className="text-right">Total</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {order.orderProduct.map(({ product, productVariants, quantity, size, playerName, playerNumber }) => (
-                        <TableRow key={`${product.id}-${productVariants.id}`}>
-                          <TableCell>
-                            <Image
-                              src={productVariants.variantImages[0]?.url || "/placeholder.jpg"}
-                              width={60}
-                              height={60}
-                              alt={product.title}
-                              className="rounded-md object-cover"
-                            />
-                          </TableCell>
-                          <TableCell className="font-medium">{product.title}</TableCell>
-                          <TableCell>
-                            {size ? <Badge variant="outline">{size}</Badge> : <span className="text-muted-foreground text-xs">—</span>}
-                          </TableCell>
-                          <TableCell>
-                            {(playerName || playerNumber) ? (
-                              <span className="text-sm font-medium">{playerName} {playerNumber}</span>
-                            ) : (
-                              <span className="text-muted-foreground text-xs">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell>{formatPrice(product.price)}</TableCell>
-                          <TableCell>{quantity}</TableCell>
-                          <TableCell className="text-right font-semibold">
-                            {formatPrice(product.price * quantity)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {order.orderProduct.map(({ product, productVariants, quantity, unitPrice }) => {
+                        const price = unitPrice ?? product.price
+                        return (
+                          <TableRow key={`${product.id}-${productVariants.id}`}>
+                            <TableCell>
+                              <Image
+                                src={productVariants.variantImages[0]?.url || "/placeholder.jpg"}
+                                width={60}
+                                height={60}
+                                alt={product.title}
+                                className="rounded-md object-cover"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <p className="font-medium">{product.title}</p>
+                              {product.trim && (
+                                <p className="text-xs text-muted-foreground">{product.trim}</p>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <span className="flex items-center gap-2 text-sm">
+                                <span
+                                  aria-hidden
+                                  className="h-4 w-4 rounded-full border border-black/15"
+                                  style={{ backgroundColor: productVariants.color }}
+                                />
+                                {productVariants.productType}
+                              </span>
+                            </TableCell>
+                            <TableCell>{formatPrice(price)}</TableCell>
+                            <TableCell>{quantity}</TableCell>
+                            <TableCell className="text-right font-semibold">
+                              {formatPrice(price * quantity)}
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
                     </TableBody>
                   </Table>
 

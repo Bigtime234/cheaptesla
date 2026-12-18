@@ -6,4 +6,5 @@ export const reviewSchema = z.object({
     .number()
     .min(1, { message: "Please add at least one star" })
     .max(5, { message: "Please add no more than 5 stars" }),
+  comment: z.string().optional(),
 })

@@ -55,17 +55,17 @@ type OrderProductType = {
   product: {
     id: number
     title: string
+    trim: string | null
     price: number
   }
   productVariants: {
     id: number
+    productType: string
     color: string
     variantImages: { url: string }[]
   }
   quantity: number
-  size: string | null
-  playerName: string | null
-  playerNumber: string | null
+  unitPrice: number | null
 }
 
 type OrderType = {
