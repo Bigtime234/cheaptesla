@@ -1,4 +1,3 @@
-
 import type { Metadata } from "next"
 import { ArrowUpRight } from "lucide-react"
 import StocksBoard from "./StocksBoard"

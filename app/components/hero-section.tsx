@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
 import { MotionConfig, motion, useReducedMotion, type Variants } from 'motion/react'
 
 /* ---------- Edit this block to change the hero ---------- */
@@ -11,8 +10,7 @@ const HERO = {
   line: 'Stainless steel exoskeleton. Tri-motor power. Room for five.',
   video: '/hero.mp4',
   poster: '/hero-poster.jpg',
-  orderHref: '/products',
-  demoHref: '/products',
+  cue: 'Scroll to explore',
   stats: [
     { to: 325, suffix: ' mi', decimals: 0, label: 'Range (est.)' },
     { to: 2.6, suffix: ' s', decimals: 1, label: '0–60 mph' },
@@ -132,6 +130,11 @@ export default function HeroSection() {
     }, 500)
   }
 
+  // Scrolls to whatever sits right below the hero.
+  const handleScroll = () => {
+    window.scrollTo({ top: window.innerHeight, behavior: reduce ? 'auto' : 'smooth' })
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <section
@@ -190,19 +193,28 @@ export default function HeroSection() {
               {HERO.line}
             </motion.p>
 
-            <motion.div variants={rise} className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link
-                href={HERO.orderHref}
-                className="flex h-10 min-w-[12rem] items-center justify-center rounded-[4px] bg-[#3E6AE1] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[#3457b1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            {/* Scroll cue: no link needed, scrolls to the next section */}
+            <motion.div variants={rise} className="mt-8">
+              <button
+                type="button"
+                onClick={handleScroll}
+                className="group inline-flex items-center gap-4 text-[12px] font-medium uppercase tracking-[0.2em] text-white/80 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               >
-                Order now
-              </Link>
-              <Link
-                href={HERO.demoHref}
-                className="flex h-10 min-w-[12rem] items-center justify-center rounded-[4px] bg-[#F4F4F4]/85 px-6 text-[14px] font-medium text-[#171A20] backdrop-blur transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                Demo drive
-              </Link>
+                <span className="relative block h-12 w-px overflow-hidden bg-white/25">
+                  <motion.span
+                    aria-hidden
+                    className="absolute inset-x-0 top-0 h-1/2 bg-white"
+                    animate={reduce ? undefined : { y: ['-100%', '200%'] }}
+                    transition={{
+                      duration: 1.8,
+                      ease: 'easeInOut',
+                      repeat: Infinity,
+                      repeatDelay: 0.4,
+                    }}
+                  />
+                </span>
+                {HERO.cue}
+              </button>
             </motion.div>
 
             <motion.dl
