@@ -15,7 +15,7 @@ interface NavProps {
 }
 
 /* Desktop navbar link (center). */
-const NAV_LINKS = [{ label: 'Stocks', href: '/stocks' }]
+const NAV_LINKS = [{ label: 'Stocks', href: '/Stocks' }]
 
 /* Side menu links (mobile only). */
 const SIDE_LINKS = [
