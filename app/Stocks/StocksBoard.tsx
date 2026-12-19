@@ -1,12 +1,12 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { motion } from "motion/react"
-import { ArrowDownRight, ArrowUpRight, RefreshCw, Send } from "lucide-react"
+import { ArrowDownRight, ArrowUpRight, RefreshCw } from "lucide-react"
 import {
   FEATURED_SYMBOL,
   STOCKS,
-  telegramLink,
   type Quote,
   type StockGroup,
   type StockInfo,
@@ -119,39 +119,21 @@ function RangeBar({ q }: { q: Quote }) {
   )
 }
 
-/** Opens Telegram with the stock and price already typed into the message. */
+/** Goes to the payment page with the stock and its current price filled in. */
 function BuyButton({ info, q, large = false }: { info: StockInfo; q?: Quote; large?: boolean }) {
-  const message = `Hi, I'd like to buy ${info.name} (${info.symbol}) stock${
-    q ? `, currently about ${usd.format(q.price)}` : ""
-  }. Please send me the details.`
-  const href = telegramLink(message)
+  const href = `/Stocks/pay?symbol=${info.symbol}${q ? `&price=${q.price.toFixed(2)}` : ""}`
   const base = `flex w-full items-center justify-center gap-2 rounded-[4px] font-medium transition-colors ${
     large ? "h-12 text-[15px]" : "h-11 text-[14px]"
   }`
 
-  if (!href) {
-    return (
-      <span
-        aria-disabled="true"
-        title="Telegram link not set"
-        className={`${base} cursor-not-allowed bg-white/10 text-white/40`}
-      >
-        <Send size={15} aria-hidden />
-        Buy on Telegram
-      </span>
-    )
-  }
   return (
-    <a
+    <Link
       href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`Buy ${info.name} on Telegram`}
+      aria-label={`Buy ${info.name}`}
       className={`${base} bg-[#3E6AE1] text-white hover:bg-[#3457b1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
     >
-      <Send size={15} aria-hidden />
-      Buy on Telegram
-    </a>
+      Buy now
+    </Link>
   )
 }
 
@@ -278,7 +260,7 @@ export default function StocksBoard() {
           role="alert"
           className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 text-[14px] text-white/80"
         >
-          <span>We can&apos;t load live prices right now. You can still message us to buy.</span>
+          <span>We can&apos;t load live prices right now. Please try again in a moment.</span>
           <button
             type="button"
             onClick={reload}
