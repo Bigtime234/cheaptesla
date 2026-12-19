@@ -20,7 +20,7 @@ const NAV_LINKS = [{ label: 'Stocks', href: '/stocks' }]
 /* Side menu links (mobile only). */
 const SIDE_LINKS = [
   { label: 'Home', href: '/' },
-  { label: 'Stocks', href: '/stocks' },
+  { label: 'Stocks', href: '/Stocks' },
 ]
 
 const EASE = [0.32, 0.72, 0, 1] as const
